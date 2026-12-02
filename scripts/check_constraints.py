@@ -2,7 +2,7 @@
 """Έλεγχος των MWh περιορισμών (D29): ξαναϋπολογίζει, ΑΝΕΞΑΡΤΗΤΑ από το update_data.py, τα MWh κάθε μονάδας στις ώρες
 που το ISP2 την έχει σε Generic Constraint, με τον κανόνα που είχε ο παλιός υπολογισμός του browser (κανονικοποίηση ονόματος
 με κανόνες «περιέχει», παράθυρο από την πρώτη ως την τελευταία ώρα), και τα συγκρίνει με το `daily_constrained_mwh`
-του data/historical.json. Δουλεύει για τις ημέρες που έχουν ωριαίο SCADA (στο historical.json ή στο data/scada_hourly.json).
+του ιστορικού (data/manifest.json και data/months/*.json, D51). Δουλεύει για τις ημέρες που έχουν ωριαίο SCADA (στο data/scada_hourly.json).
 
 Χρήση:  python scripts/check_constraints.py            (από τον κύριο φάκελο του repo)
 Κωδικός εξόδου: 0 = όλα ίδια, 1 = υπάρχουν διαφορές ή λείπει το κλειδί."""
@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo   # ΣΚΟΠΙΜΑ άλλη βιβλιοθήκη από τον update_data.py (pytz): ανεξάρτητη αντιστοίχιση ωρών (K20, D34)
 
-DATA, HOURLY = 'data/historical.json', 'data/scada_hourly.json'
+DATA, HOURLY = 'data/manifest.json', 'data/scada_hourly.json'
 TOLERANCE = 0.01   # MWh ανά ημέρα (τα MWh της μονάδας στρογγυλοποιούνται στο 0,001)
 
 def canon(raw):
@@ -54,12 +54,21 @@ def load(path):
     with open(path, encoding='utf-8') as f:
         return json.load(f)
 
+def load_history():
+    """Ενώνει τα αρχεία των μηνών (K11, D51) σε ένα λεξικό· δική του υλοποίηση, ανεξάρτητη από το update_data.py."""
+    man = load(DATA)
+    db = {}
+    for m in sorted(man['months']):
+        for k, v in load(f"data/months/{m}.json").items():
+            db.setdefault(k, []).extend(v)
+    return db
+
 def main():
     if not os.path.exists(DATA):
         print(f"Δεν βρέθηκε το {DATA} (τρέξε το script από τον κύριο φάκελο του repo)."); return 1
-    db = load(DATA)
+    db = load_history()
     if 'daily_constrained_mwh' not in db:
-        print("Το historical.json δεν έχει ακόμα το daily_constrained_mwh (δεν έχει τρέξει το νέο update_data.py)."); return 1
+        print("Τα αρχεία των μηνών δεν έχουν ακόμα το daily_constrained_mwh (δεν έχει τρέξει το νέο update_data.py)."); return 1
     hourly = {}
     for r in db.get('scada_generation_hourly', []) + (load(HOURLY) if os.path.exists(HOURLY) else []):
         hourly[(r['Ημερομηνία'], str(r['Μονάδα Φ.Α.']).strip())] = r

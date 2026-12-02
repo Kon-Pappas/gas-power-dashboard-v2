@@ -18,7 +18,11 @@ from collections import defaultdict
 # ==========================================
 # CONFIGURATION
 # ==========================================
+# K11 (D51): τα δεδομένα ζουν σε αρχεία ανά μήνα (data/months/YYYY-MM.json) + ένα manifest· το παλιό ενιαίο αρχείο
+# διαβάζεται ΜΟΝΟ ως μετάβαση, αν δεν υπάρχει ακόμα manifest, και διαγράφεται μετά την πρώτη επιτυχή αποθήκευση.
 DATA_FILE = 'data/historical.json'
+MANIFEST_FILE = 'data/manifest.json'
+MONTHS_DIR = 'data/months'
 META_FILE = 'data/meta.json'
 # D29: το ωριαίο SCADA των τελευταίων ημερών, ΜΟΝΟ για το Python (τα οικονομικά, οι περιορισμοί). Η σελίδα δεν το κατεβάζει.
 HOURLY_FILE = 'data/scada_hourly.json'
@@ -66,14 +70,42 @@ PLANT_SPECS = {
 # ==========================================
 # INITIALIZE DATABASE
 # ==========================================
-if os.path.exists(DATA_FILE):
-    with open(DATA_FILE, 'r', encoding='utf-8') as f:
-        try:
-            db = json.load(f)
-        except json.JSONDecodeError:
-            db = {}
-else:
-    db = {}
+# Κλειδιά με εγγραφές ανά ημέρα (πηγαίνουν στο αρχείο του μήνα τους) και στατικά κλειδιά (μένουν στο manifest).
+DATED_KEYS = ["isp_generation", "scada_generation", "henex_indices", "daily_surplus", "daily_gas_constraints",
+              "co2_prices", "daily_economics", "daily_constrained_mwh", "scada_quality", "day_status"]
+STATIC_KEYS = ["thermal_efficiency"]
+
+def rec_month(r):
+    """«YYYY-MM» της εγγραφής από την ημερομηνία της. Εγγραφή χωρίς έγκυρη ημερομηνία = σφάλμα: ποτέ σιωπηλή απώλεια."""
+    d = r.get("Ημερομηνία", r.get("Date")) if isinstance(r, dict) else None
+    if not isinstance(d, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+        raise ValueError(f"εγγραφή χωρίς έγκυρη ημερομηνία: {str(r)[:120]}")
+    return d[:7]
+
+def load_db():
+    """Ενώνει το manifest και τα αρχεία των μηνών σε ένα λεξικό (το ίδιο σχήμα που είχε το historical.json).
+    Αν ένα αρχείο υπάρχει αλλά δεν διαβάζεται, το script ΣΤΑΜΑΤΑ (δεν ξεκινά από άδειο και δεν γράφει τίποτα)."""
+    if os.path.exists(MANIFEST_FILE):
+        with open(MANIFEST_FILE, 'r', encoding='utf-8') as f:
+            man = json.load(f)
+        d = {k: [] for k in DATED_KEYS}
+        for k in STATIC_KEYS:
+            d[k] = man.get(k, [])
+        for m in sorted(man["months"]):
+            with open(f"{MONTHS_DIR}/{m}.json", 'r', encoding='utf-8') as f:
+                part = json.load(f)
+            for k, v in part.items():
+                d.setdefault(k, []).extend(v)
+        return d
+    if os.path.exists(DATA_FILE):          # μετάβαση: το παλιό ενιαίο αρχείο
+        with open(DATA_FILE, 'r', encoding='utf-8') as f:
+            try:
+                return json.load(f)
+            except json.JSONDecodeError:
+                return {}
+    return {}
+
+db = load_db()
 
 keys = ["isp_generation", "scada_generation", 
         "henex_indices", "thermal_efficiency", 
@@ -765,6 +797,47 @@ def atomic_write_json(path, obj, **dump_kwargs):
         json.dump(obj, f, ensure_ascii=False, **dump_kwargs)
     os.replace(tmp_path, path)
 
+def _write_if_changed(path, obj, **dump_kwargs):
+    """Γράφει το αρχείο μόνο αν το περιεχόμενο άλλαξε (ένα run αγγίζει λίγους μήνες). True αν γράφτηκε."""
+    text = json.dumps(obj, ensure_ascii=False, **dump_kwargs)
+    if os.path.exists(path):
+        with open(path, 'r', encoding='utf-8') as f:
+            if f.read() == text:
+                return False
+    tmp_path = path + ".tmp"
+    with open(tmp_path, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.replace(tmp_path, path)
+    return True
+
+def save_db(d):
+    """Σπάει το db ανά μήνα και γράφει μόνο όσα αρχεία άλλαξαν· μετά το manifest· μετά διαγράφει το παλιό ενιαίο αρχείο.
+    Πρώτα υπολογίζονται όλα (άκυρη εγγραφή = σφάλμα πριν γραφτεί οτιδήποτε). Η σειρά των εγγραφών μέσα στον μήνα μένει όπως είναι."""
+    by_month = defaultdict(dict)
+    for k in DATED_KEYS:
+        for r in d.get(k, []):
+            by_month[rec_month(r)].setdefault(k, []).append(r)
+    for part in by_month.values():            # κατά ημερομηνία (σταθερή ταξινόμηση: η σειρά μέσα στην ίδια ημέρα μένει)
+        for k in part:
+            part[k].sort(key=lambda r: r.get("Ημερομηνία", r.get("Date")))
+    extra = [k for k in d if k not in DATED_KEYS and k not in STATIC_KEYS]
+    if extra:
+        print(f"⚠ Άγνωστα κλειδιά που ΔΕΝ αποθηκεύονται: {extra}")
+    os.makedirs(MONTHS_DIR, exist_ok=True)
+    sep = (",", ":")
+    changed = [m for m in sorted(by_month) if _write_if_changed(f"{MONTHS_DIR}/{m}.json", by_month[m], separators=sep)]
+    manifest = {"version": 1, "months": sorted(by_month)}
+    for k in STATIC_KEYS:
+        manifest[k] = d.get(k, [])
+    _write_if_changed(MANIFEST_FILE, manifest, separators=sep)
+    for name in os.listdir(MONTHS_DIR):          # μήνας που άδειασε δεν πρέπει να μένει ορφανός
+        if name.endswith(".json") and name[:-5] not in by_month:
+            os.remove(f"{MONTHS_DIR}/{name}")
+    if os.path.exists(DATA_FILE):
+        os.remove(DATA_FILE)
+        print(f"Cleanup: διαγράφηκε το {DATA_FILE} (D51 -- τα δεδομένα είναι πια στο {MONTHS_DIR}/).")
+    print(f"Αποθήκευση: {len(by_month)} μήνες, άλλαξαν {len(changed)}: {', '.join(changed) if changed else '-'}")
+
 def write_meta(now):
     """data/meta.json, ίδιο σχήμα με BESS και Flows (hub D06): `fetched` = πότε έτρεξε η λήψη και
     `next_update` = η επόμενη προγραμματισμένη εκτέλεση, και τα δύο σε UTC (...Z). Η ώρα Ελλάδος λογαριάζεται
@@ -1255,7 +1328,7 @@ if __name__ == "__main__":
     except Exception as e:
         note_failure("-", "review", e)
     write_hourly_store(today)
-    atomic_write_json(DATA_FILE, db, indent=2)
+    save_db(db)
     meta = write_meta(datetime.now(TZ))
     print(f"meta.json: fetched={meta['fetched']} next_update={meta['next_update']}")
 

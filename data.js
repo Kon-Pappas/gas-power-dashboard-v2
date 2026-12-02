@@ -3,7 +3,7 @@
 // =========================================================================
 
 // Πλέον το dashboard διαβάζει απευθείας το παραγόμενο JSON αρχείο
-const API_URL = "data/historical.json"; 
+const MANIFEST_URL = "data/manifest.json";   // K11 (D51): τα δεδομένα είναι σε αρχεία ανά μήνα, data/months/YYYY-MM.json 
 
 let rawData = { 
     isp: [], 
@@ -811,7 +811,7 @@ function applyMeta(meta) {
     fitMetaRow();
 }
 
-// Τα δεδομένα του historical.json στη μνήμη + η λίστα ημερομηνιών
+// Τα δεδομένα του ιστορικού (manifest + μήνες) στη μνήμη + η λίστα ημερομηνιών
 function applyData(json) {
     rawData.isp = json.isp_generation || [];
     rawData.scada = json.scada_generation || [];
@@ -867,6 +867,22 @@ async function getJSON(path, opts) {
     return r.json();
 }
 
+// K11 (D51): το manifest λέει ποιοι μήνες υπάρχουν· τα αρχεία τους κατεβαίνουν παράλληλα και ενώνονται σε ένα αντικείμενο
+// με το ίδιο σχήμα που είχε το παλιό ενιαίο ιστορικό (applyData δεν αλλάζει). Σφάλμα σε οποιοδήποτε αρχείο = σφάλμα φόρτωσης.
+async function loadHistory() {
+    const opts = { cache: 'no-cache' };
+    const man = await getJSON(MANIFEST_URL, opts);
+    if (!man || !Array.isArray(man.months) || man.months.length === 0) throw new Error('manifest.json has no months');
+    const parts = await Promise.all([...man.months].sort().map((m) => getJSON(`data/months/${m}.json`, opts)));
+    const json = { thermal_efficiency: man.thermal_efficiency || [] };
+    for (const part of parts) {
+        for (const [k, v] of Object.entries(part)) {
+            if (Array.isArray(v)) (json[k] = json[k] || []).push(...v);
+        }
+    }
+    return json;
+}
+
 async function boot() {
     // Γλώσσα (kp_lang): κείμενα, κουμπιά GR | EN και ετικέτες της οθόνης φόρτωσης (δεν ζωγραφίζει tabs πριν έρθουν τα δεδομένα)
     try { setLang(currentLang); } catch (e) { console.warn('Αποτυχία εφαρμογής γλώσσας:', e); }
@@ -876,12 +892,12 @@ async function boot() {
         const t0 = Date.now();
         const files = [
             getJSON('data/meta.json', { cache: 'no-cache' }).catch((e) => { console.warn('meta.json δεν φορτώθηκε:', e); return null; }),   // όχι κρίσιμο
-            getJSON(API_URL, { cache: 'no-cache' }),
+            loadHistory(),
             getJSON('data/review.json', { cache: 'no-cache' }).catch((e) => { console.warn('review.json δεν φορτώθηκε:', e); return null; })   // μη κρίσιμο: τα boxes δείχνουν μήνυμα
         ];
         let done = 0;
         const [meta, json, review] = await Promise.all(files.map((p) => p.then((v) => { loadSet(1, Math.round(++done / files.length * 100)); return v; })));
-        if (!json || !Array.isArray(json.isp_generation) || json.isp_generation.length === 0) throw new Error('historical.json is empty');
+        if (!json || !Array.isArray(json.isp_generation) || json.isp_generation.length === 0) throw new Error('the history is empty');
         applyData(json);
         applyMeta(meta);
         reviewData = (review && review.days) ? review : null; reviewState = reviewData ? 'ready' : 'error';
