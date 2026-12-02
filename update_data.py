@@ -33,7 +33,7 @@ warnings.filterwarnings("ignore", message="Workbook contains no default style", 
 # Ώρες των εξωτερικών εκτελέσεων (cron-job.org, ώρα Ελλάδος): πρωί μετά τη δημοσίευση του SCADA (~06:05)
 # και μεσημέρι μετά τη δημοσίευση του HGSIDA. Είναι η ΜΟΝΗ πηγή για το «Επόμενη ενημέρωση» της σελίδας.
 # Αν αλλάξουν τα jobs στο cron-job.org, αλλάζει και αυτή η λίστα (docs/DECISIONS.md, D07).
-UPDATE_SCHEDULE = ["07:06", "13:00"]
+UPDATE_SCHEDULE = ["07:06", "10:00", "11:30", "13:00"]
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -747,7 +747,7 @@ def process_economics(date_str):
 # ==========================================
 def compute_next_update(now):
     """Η πρώτη προγραμματισμένη ώρα (UPDATE_SCHEDULE, ώρα Ελλάδος) αυστηρά μετά το `now`.
-    Οι ώρες 07:06 και 13:00 δεν πέφτουν ποτέ στην ώρα αλλαγής ώρας (03:00-04:00), άρα το localize είναι σαφές."""
+    Οι ώρες 07:06, 10:00, 11:30 και 13:00 δεν πέφτουν ποτέ στην ώρα αλλαγής ώρας (03:00-04:00), άρα το localize είναι σαφές."""
     base = now.astimezone(TZ).date()
     for day_offset in range(0, 3):
         day = base + timedelta(days=day_offset)

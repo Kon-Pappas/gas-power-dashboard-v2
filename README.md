@@ -25,7 +25,7 @@ The *Methodology & Assumptions* button opens a short and a detailed version of t
 
 ## How it is updated
 
-`update_data.py` runs in GitHub Actions (`.github/workflows/update.yml`) only when [cron-job.org](https://cron-job.org) calls it, every day at **07:06 and 13:00 Greek time**. The workflow has no `schedule:` (see `docs/DECISIONS.md`, D07). The script writes `data/historical.json` (all data) and `data/meta.json` (time of the last run and of the next one); the page only shows them. The last 10 days are re-checked at every run to catch late publications and corrections.
+`update_data.py` runs in GitHub Actions (`.github/workflows/update.yml`) only when [cron-job.org](https://cron-job.org) calls it, every day at **07:06, 10:00, 11:30 and 13:00 Greek time**. The workflow has no `schedule:` (see `docs/DECISIONS.md`, D07). The script writes `data/historical.json` (all data) and `data/meta.json` (time of the last run and of the next one); the page only shows them. The last 10 days are re-checked at every run to catch late publications and corrections.
 
 If one day or one step fails, the script keeps the previous data of that day, writes everything that succeeded and exits with an error: the run turns red, the good data are still committed (`if: always()`). Run `python scripts/check_constraints.py` to check the constrained MWh against an independent calculation.
 
