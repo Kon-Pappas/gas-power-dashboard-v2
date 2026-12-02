@@ -38,8 +38,8 @@ index.html            page structure (Tailwind 3.4.17 and Chart.js 4.5.1 from a 
 data.js               texts (Greek / English), data loading, Methodology modal
 dashboard.js          tabs, charts and what is shown on the page
 update_data.py        data collection and all calculations (the economics and the constrained MWh)
-data/manifest.json    list of the months and the static data (written by update_data.py)
-data/months/          one file per month, YYYY-MM.json: all the daily data of that month (written by update_data.py)
+data/manifest.json    list of the months and of the days, state of every day, class table (written by update_data.py); the page always loads it
+data/months/          one file per month, YYYY-MM.json: the daily data of that month (written by update_data.py); the page loads the last two at the start and the others when a day or month of theirs is chosen
 data/scada_hourly.json  hourly SCADA of the last 14 days, for update_data.py only (the page does not download it)
 data/review.json  own derived figures for the daily review (cost decomposition, units out and returns, effect of the constraints); no third-party price in it (written by update_data.py)
 data/meta.json        last and next update (written by update_data.py)

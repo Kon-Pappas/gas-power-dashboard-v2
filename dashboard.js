@@ -369,7 +369,7 @@ function fillPickers() {
     const dSel = document.getElementById('dateSelect'), mSel = document.getElementById('monthSelect');
     if (!dSel || !mSel || !rawData) return;
     const t = i18n[currentLang], today = todayAthens();
-    const dates = [...new Set([...rawData.isp, ...rawData.scada].map(r => Object.values(r)[0]))].filter(x => x).sort().reverse();
+    const dates = [...rawData.days].filter(x => x).sort().reverse();      // K11 (D52): οι ημέρες του manifest, όχι μόνο όσες έχουν φορτώσει οι μήνες τους
     const complete = (d) => { const s = dayStatusOf(d); return s ? !!s.scada_complete : true; };   // χωρίς day_status: καμία ημέρα δεν σημαίνεται εκκρεμής
     const noYear = isPhone() && new Set(dates.map(x => x.substring(0, 4))).size === 1;
 
@@ -401,8 +401,47 @@ function updatePicker() {
 }
 
 // Αλλαγή επιλογής: ξαναζωγραφίζονται μόνο τα tabs που εξαρτώνται από αυτήν
-function onDateChange() { updateOverviewTab(); updateEconomicsTab(); updateReviewTab(); updateStatusBadge(); }
-function onMonthChange() { updateMonthlyTab(); updateSurplusTab(); }
+// K11 (D52): πριν ζωγραφιστεί μια νέα επιλογή φορτώνουν οι μήνες που χρειάζεται (ημέρα: όπως η ανασκόπηση, 30 ημέρες πίσω· μήνας: και ο προηγούμενος).
+// Αν η φόρτωση αποτύχει, η επιλογή γυρίζει στην προηγούμενη και φαίνεται μήνυμα. Αν ο επισκέπτης αλλάξει πάλι πριν τελειώσει, μετράει η τελευταία επιλογή.
+let daySeq = 0, monthSeq = 0;
+function monthsForSelection(which) {
+    const dSel = document.getElementById('dateSelect'), mSel = document.getElementById('monthSelect'), list = [];
+    if (which !== 'month' && dSel && dSel.value) list.push(...monthsForDay(dSel.value));
+    if (which !== 'day' && mSel && mSel.value) list.push(...monthsForMonth(mSel.value));
+    return list;
+}
+async function ensureForSelection(guarded, which) {
+    const sels = (which === 'day' ? ['dateSelect'] : which === 'month' ? ['monthSelect'] : ['dateSelect', 'monthSelect']).map(id => document.getElementById(id));
+    try {
+        await ensureMonths(monthsForSelection(which));
+        sels.forEach(sel => { if (sel) sel.dataset.ok = sel.value; });
+        return true;
+    } catch (e) {
+        if (!guarded) throw e;
+        console.warn('Αποτυχία φόρτωσης μήνα:', e);
+        sels.forEach(sel => { if (sel && sel.dataset.ok) sel.value = sel.dataset.ok; });
+        showLoadToast();
+        return false;
+    }
+}
+function showLoadToast() {
+    const old = document.getElementById('loadToast'); if (old) old.remove();
+    const el = document.createElement('div');
+    el.id = 'loadToast'; el.setAttribute('role', 'alert'); el.textContent = i18n[currentLang].load.error;
+    el.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:calc(100vw - 32px);z-index:60;padding:10px 14px;border-radius:8px;border:1px solid rgba(248,113,113,.4);background:#1e293b;color:#fca5a5;font-size:13px;font-weight:600;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.4)';
+    document.body.appendChild(el);
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 6000);
+}
+async function onDateChange() {
+    const seq = ++daySeq;
+    if (!(await ensureForSelection(true, 'day')) || seq !== daySeq) return;
+    updateOverviewTab(); updateEconomicsTab(); updateReviewTab(); updateStatusBadge();
+}
+async function onMonthChange() {
+    const seq = ++monthSeq;
+    if (!(await ensureForSelection(true, 'month')) || seq !== monthSeq) return;
+    updateMonthlyTab(); updateSurplusTab();
+}
 
 function updateStatusBadge() {
     const badge = document.getElementById('dataStatusBadge');

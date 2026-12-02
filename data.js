@@ -11,6 +11,7 @@ let rawData = {
     constrained: null,   // D29: τα MWh των περιορισμών, υπολογισμένα από το Python (null = το αρχείο δεν τα έχει ακόμα) 
     henex: [], 
     efficiency: [],
+    days: [],                // K11 (D52): ΟΛΕΣ οι ημέρες του ιστορικού (από το manifest), και όσες δεν έχουν φορτωθεί ακόμα οι μήνες τους
     daily_surplus: [],          
     daily_economics: [],
     dayStatus: null        // D46 (K37): η κατάσταση κάθε ημέρας από το Python, ανά ημερομηνία (null = το αρχείο δεν έχει ακόμα day_status)
@@ -818,6 +819,7 @@ function applyData(json) {
     rawData.constrained = Array.isArray(json.daily_constrained_mwh) ? json.daily_constrained_mwh : null;
     rawData.henex = json.henex_indices || [];
     rawData.efficiency = json.thermal_efficiency || [];
+    rawData.days = json.days || [];
     rawData.daily_surplus = json.daily_surplus || [];
     rawData.daily_economics = json.daily_economics || [];
     rawData.dayStatus = (Array.isArray(json.day_status) && json.day_status.length) ? Object.fromEntries(json.day_status.map(r => [r['Ημερομηνία'], r])) : null;
@@ -867,20 +869,53 @@ async function getJSON(path, opts) {
     return r.json();
 }
 
-// K11 (D51): το manifest λέει ποιοι μήνες υπάρχουν· τα αρχεία τους κατεβαίνουν παράλληλα και ενώνονται σε ένα αντικείμενο
-// με το ίδιο σχήμα που είχε το παλιό ενιαίο ιστορικό (applyData δεν αλλάζει). Σφάλμα σε οποιοδήποτε αρχείο = σφάλμα φόρτωσης.
-async function loadHistory() {
-    const opts = { cache: 'no-cache' };
-    const man = await getJSON(MANIFEST_URL, opts);
-    if (!man || !Array.isArray(man.months) || man.months.length === 0) throw new Error('manifest.json has no months');
-    const parts = await Promise.all([...man.months].sort().map((m) => getJSON(`data/months/${m}.json`, opts)));
-    const json = { thermal_efficiency: man.thermal_efficiency || [] };
-    for (const part of parts) {
-        for (const [k, v] of Object.entries(part)) {
-            if (Array.isArray(v)) (json[k] = json[k] || []).push(...v);
-        }
-    }
-    return json;
+// K11 (D52): το manifest (λίστα μηνών και ημερών, κατάσταση κάθε ημέρας, πίνακας κλάσεων) φορτώνει πάντα· τα αρχεία των μηνών
+// φορτώνουν ΟΣΑ χρειάζονται: στην αρχή οι δύο τελευταίοι, μετά ό,τι επιλέξει ο επισκέπτης. Ό,τι έχει φορτώσει μένει στη μνήμη
+// και ενώνεται στα ίδια πεδία του rawData που είχε το παλιό ενιαίο ιστορικό, οπότε ο υπόλοιπος κώδικας δεν αλλάζει.
+let histManifest = null;
+const monthCache = {};        // «YYYY-MM» -> το περιεχόμενο του αρχείου του μήνα
+const monthInflight = {};     // «YYYY-MM» -> Promise που τρέχει (δύο επιλογές μαζί δεν κατεβάζουν δύο φορές το ίδιο αρχείο)
+const HIST_KEYS = ['isp_generation', 'scada_generation', 'henex_indices', 'daily_surplus', 'daily_gas_constraints', 'co2_prices', 'daily_economics', 'daily_constrained_mwh', 'scada_quality'];
+
+async function loadManifest() {
+    const man = await getJSON(MANIFEST_URL, { cache: 'no-cache' });
+    if (!man || !Array.isArray(man.months) || man.months.length === 0 || !Array.isArray(man.days)) throw new Error('manifest.json is not valid');
+    man.months = [...man.months].sort();
+    histManifest = man;
+    return man;
+}
+
+// Ενώνει όσους μήνες έχουν φορτώσει (χρονολογικά) και ξαναγεμίζει το rawData
+function rebuildRawData() {
+    const json = { thermal_efficiency: histManifest.thermal_efficiency || [], day_status: histManifest.day_status || [], days: histManifest.days };
+    HIST_KEYS.forEach((k) => { json[k] = []; });
+    histManifest.months.filter((m) => monthCache[m]).forEach((m) => {
+        for (const k of HIST_KEYS) { if (Array.isArray(monthCache[m][k])) json[k].push(...monthCache[m][k]); }
+    });
+    applyData(json);
+}
+
+// Φορτώνει τους μήνες της λίστας που λείπουν· true αν φόρτωσε κάτι. Σφάλμα σε οποιοδήποτε αρχείο = σφάλμα (δεν μένει μισή κατάσταση).
+async function ensureMonths(list) {
+    const miss = [...new Set(list)].filter((m) => histManifest.months.includes(m) && !monthCache[m]);
+    if (!miss.length) return false;
+    await Promise.all(miss.map((m) => monthInflight[m] || (monthInflight[m] = getJSON(`data/months/${m}.json`, { cache: 'no-cache' })
+        .then((part) => { monthCache[m] = part; })
+        .finally(() => { delete monthInflight[m]; }))));
+    rebuildRawData();
+    return true;
+}
+
+// Οι μήνες που χρειάζονται για μια ημέρα (η ανασκόπηση συγκρίνει με τις 30 προηγούμενες ημέρες) και για έναν μήνα (και ο προηγούμενος)
+function monthsForDay(day) {
+    const set = new Set(), [y, m, d] = day.split('-').map(Number);
+    for (let k = 0; k <= 30; k += 5) set.add(new Date(Date.UTC(y, m - 1, d - k)).toISOString().slice(0, 7));
+    set.add(new Date(Date.UTC(y, m - 1, d - 30)).toISOString().slice(0, 7));
+    return [...set];
+}
+function monthsForMonth(month) {
+    const i = histManifest.months.indexOf(month);
+    return i < 0 ? [month] : (i > 0 ? [month, histManifest.months[i - 1]] : [month]);
 }
 
 async function boot() {
@@ -892,13 +927,12 @@ async function boot() {
         const t0 = Date.now();
         const files = [
             getJSON('data/meta.json', { cache: 'no-cache' }).catch((e) => { console.warn('meta.json δεν φορτώθηκε:', e); return null; }),   // όχι κρίσιμο
-            loadHistory(),
+            loadManifest().then(async (man) => { await ensureMonths(man.months.slice(-2)); return man; }),
             getJSON('data/review.json', { cache: 'no-cache' }).catch((e) => { console.warn('review.json δεν φορτώθηκε:', e); return null; })   // μη κρίσιμο: τα boxes δείχνουν μήνυμα
         ];
         let done = 0;
         const [meta, json, review] = await Promise.all(files.map((p) => p.then((v) => { loadSet(1, Math.round(++done / files.length * 100)); return v; })));
-        if (!json || !Array.isArray(json.isp_generation) || json.isp_generation.length === 0) throw new Error('the history is empty');
-        applyData(json);
+        if (!json || rawData.isp.length === 0) throw new Error('the history is empty');
         applyMeta(meta);
         reviewData = (review && review.days) ? review : null; reviewState = reviewData ? 'ready' : 'error';
         await pause(Math.max(0, LOAD_MIN_READ - (Date.now() - t0)));
@@ -908,6 +942,7 @@ async function boot() {
         // Βήματα 2…6: ένα ανά tab, με τη σειρά των tabs
         if (typeof applyDataColors === 'function') applyDataColors();
         initExtraSelectors();
+        await ensureForSelection(false);      // K11 (D52): ΟΙ μήνες της προεπιλεγμένης ημέρας και του μήνα (συνήθως ήδη φορτωμένοι)
         paintTabs();
         await loadStep(2, async () => { updateOverviewTab(); });
         await loadStep(3, async () => { updateEconomicsTab(); });

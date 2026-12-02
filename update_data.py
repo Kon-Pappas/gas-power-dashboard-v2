@@ -72,8 +72,9 @@ PLANT_SPECS = {
 # ==========================================
 # Κλειδιά με εγγραφές ανά ημέρα (πηγαίνουν στο αρχείο του μήνα τους) και στατικά κλειδιά (μένουν στο manifest).
 DATED_KEYS = ["isp_generation", "scada_generation", "henex_indices", "daily_surplus", "daily_gas_constraints",
-              "co2_prices", "daily_economics", "daily_constrained_mwh", "scada_quality", "day_status"]
-STATIC_KEYS = ["thermal_efficiency"]
+              "co2_prices", "daily_economics", "daily_constrained_mwh", "scada_quality"]
+# Στο manifest (D52): η σελίδα χρειάζεται τη λίστα ημερών και την κατάσταση ΚΑΘΕ ημέρας ήδη στο άνοιγμα, πριν φορτώσει τους μήνες.
+MANIFEST_KEYS = ["thermal_efficiency", "day_status"]
 
 def rec_month(r):
     """«YYYY-MM» της εγγραφής από την ημερομηνία της. Εγγραφή χωρίς έγκυρη ημερομηνία = σφάλμα: ποτέ σιωπηλή απώλεια."""
@@ -89,13 +90,14 @@ def load_db():
         with open(MANIFEST_FILE, 'r', encoding='utf-8') as f:
             man = json.load(f)
         d = {k: [] for k in DATED_KEYS}
-        for k in STATIC_KEYS:
-            d[k] = man.get(k, [])
+        d["thermal_efficiency"] = man.get("thermal_efficiency", [])
+        old_status = []                       # μετάβαση του D51: το day_status ήταν μέσα στους μήνες· τώρα είναι στο manifest (D52)
         for m in sorted(man["months"]):
             with open(f"{MONTHS_DIR}/{m}.json", 'r', encoding='utf-8') as f:
                 part = json.load(f)
             for k, v in part.items():
-                d.setdefault(k, []).extend(v)
+                (old_status if k == "day_status" else d.setdefault(k, [])).extend(v)
+        d["day_status"] = man["day_status"] if "day_status" in man else old_status
         return d
     if os.path.exists(DATA_FILE):          # μετάβαση: το παλιό ενιαίο αρχείο
         with open(DATA_FILE, 'r', encoding='utf-8') as f:
@@ -820,15 +822,17 @@ def save_db(d):
     for part in by_month.values():            # κατά ημερομηνία (σταθερή ταξινόμηση: η σειρά μέσα στην ίδια ημέρα μένει)
         for k in part:
             part[k].sort(key=lambda r: r.get("Ημερομηνία", r.get("Date")))
-    extra = [k for k in d if k not in DATED_KEYS and k not in STATIC_KEYS]
+    extra = [k for k in d if k not in DATED_KEYS and k not in MANIFEST_KEYS]
     if extra:
         print(f"⚠ Άγνωστα κλειδιά που ΔΕΝ αποθηκεύονται: {extra}")
     os.makedirs(MONTHS_DIR, exist_ok=True)
     sep = (",", ":")
     changed = [m for m in sorted(by_month) if _write_if_changed(f"{MONTHS_DIR}/{m}.json", by_month[m], separators=sep)]
-    manifest = {"version": 1, "months": sorted(by_month)}
-    for k in STATIC_KEYS:
-        manifest[k] = d.get(k, [])
+    # «days»: οι ημέρες που δείχνει ο επιλογέας της σελίδας (όσες έχουν ISP ή SCADA)· «day_status»: η κατάσταση κάθε ημέρας (pill, ⚠)
+    days = sorted({r["Ημερομηνία"] for k in ("isp_generation", "scada_generation") for r in d.get(k, []) if r.get("Ημερομηνία")})
+    manifest = {"version": 2, "months": sorted(by_month), "days": days}
+    manifest["thermal_efficiency"] = d.get("thermal_efficiency", [])
+    manifest["day_status"] = sorted(d.get("day_status", []), key=lambda r: r.get("Ημερομηνία", ""))
     _write_if_changed(MANIFEST_FILE, manifest, separators=sep)
     for name in os.listdir(MONTHS_DIR):          # μήνας που άδειασε δεν πρέπει να μένει ορφανός
         if name.endswith(".json") and name[:-5] not in by_month:
