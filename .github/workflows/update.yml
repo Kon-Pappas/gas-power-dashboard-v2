@@ -1,6 +1,6 @@
 name: Daily Energy Data Update
 
-# Ενημέρωση ΜΟΝΟ από το εξωτερικό cron-job.org (07:06 και 13:00, ώρα Ελλάδος, ζώνη Europe/Athens),
+# Ενημέρωση ΜΟΝΟ από το εξωτερικό cron-job.org (07:06, 10:00, 11:30 και 13:00, ώρα Ελλάδος, ζώνη Europe/Athens),
 # που καλεί αυτό το workflow μέσω workflow_dispatch. Σκόπιμα ΔΕΝ υπάρχει schedule:
 # το native schedule του GitHub καθυστερεί απρόβλεπτα και, μετά την αλλαγή ώρας, θα ξεκινούσε 06:00 Ελλάδας,
 # πριν δημοσιευτεί το SCADA (~06:05). Βλ. docs/DECISIONS.md (D07).
@@ -19,7 +19,7 @@ on:
 permissions:
   contents: write
 
-# Ένα run τη φορά: ένα manual backfill που συμπίπτει με τα 07:06 / 13:00 περιμένει στην ουρά
+# Ένα run τη φορά: ένα manual backfill που συμπίπτει με τα 07:06 / 10:00 / 11:30 / 13:00 περιμένει στην ουρά
 # αντί να τρέξει παράλληλα και να αποτύχει το push.
 concurrency:
   group: update-data
