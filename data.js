@@ -9,7 +9,6 @@ let rawData = {
     isp: [], 
     scada: [], 
     constrained: null,   // D29: τα MWh των περιορισμών, υπολογισμένα από το Python (null = το αρχείο δεν τα έχει ακόμα) 
-    henex: [], 
     efficiency: [],
     days: [],                // K11 (D52): ΟΛΕΣ οι ημέρες του ιστορικού (από το manifest), και όσες δεν έχουν φορτωθεί ακόμα οι μήνες τους
     daily_surplus: [],          
@@ -27,7 +26,7 @@ const i18n = {
     en: {
         title: "Greek Gas-to-Power Market Analytics",
         load: { title: "System Initialization", g1: "Data fetching", g2: "Building views", s1: "Reading the data", ready: "Dashboard is ready!", error: "The data could not be loaded. Reload the page in a few minutes." },
-        source: "Data source: IPTO (ADMIE) & HEnEx official reports",
+        source: "Data source: IPTO (ADMIE) official reports",
         scopeTooltip: "Refers exclusively to natural gas fired power plants (CCGT/OCGT) in the Greek Interconnected System.",
         lastUpdate: "Last Update:",
         nextUpdate: "Next Update:",
@@ -35,7 +34,7 @@ const i18n = {
         nextUpdateMobile: "Next:",
         dateLabel: "Date:",
         tabOverview: "Daily overview",
-        tabEconomics: "Daily economics",
+        tabEconomics: "Daily efficiency",
         tabIspScada: "Monthly analytics",
         tabSurplus: "Generic constraints & surplus",
         tabReview: "Daily review",
@@ -43,17 +42,16 @@ const i18n = {
         revPrev: "Previous day",
         rev7d: "7-day mean",
         revTitle: "Daily review",
-        revKpiCost: "Fleet cost",
         revKpiGen: "Gas generation",
-        revKpiSrmc: "Average fleet SRMC",
+        revKpiGasTh: "Gas consumption",
+        revKpiCo2: "CO2 emissions",
+        revGWhTh: "GWh th",
+        revMWhTh: "MWh th",
         revKpiEff: "Fleet efficiency (model)",
-        revKpiGas: "gas",
-        revMEur: "M €",
-        revKEur: "k €",
         revPts: "pts",
-        revFxTitle: "What moved the cost",
+        revFxTitle: "What moved gas consumption",
         revFxSub: "Exact split of the change, no remainder",
-        revFx: {"vol": "Generation volume", "gas": "Gas price (HGSIDA)", "co2": "CO2 price (effect in euros)", "mix": "Efficiency / unit mix"},
+        revFx: {"vol": "Generation volume", "mix": "Efficiency / unit mix"},
         revFxTotal: "Total change",
         revDayTitle: "Events of the day",
         revDaySub: "Units out, returns and generic constraints",
@@ -66,7 +64,7 @@ const i18n = {
         revAfter: "after {n} days",
         revFirstDay: "First-day output",
         revUnitsTitle: "Which units brought the change",
-        revUnitsSub: "Sorted by their effect on the cost (green = cheaper, red = dearer). The colour on the left is the unit class.",
+        revUnitsSub: "Sorted by their effect on gas consumption (green = less gas, red = more gas). The colour on the left is the unit class.",
         revConShort: "constraint",
         revNoOutput: "no output",
         revVsMedian: "vs 30d median",
@@ -78,13 +76,11 @@ const i18n = {
         mbColMetric: "Metric",
         mbColChange: "Change",
         mbGas: "Gas (GWh thermal / day)",
-        mbCost: "Fleet cost (M € / day)",
         mbGen: "Generation (GWh / day)",
         mbEff: "Fleet efficiency (%)",
-        mbHg: "HGSIDA (€/MWh)",
         mbCo2: "CO2 emissions (t / day)",
-        mbFxTitle: "What moved the cost in the month",
-        mbFxSub: "Change of the cost per day, exact split",
+        mbFxTitle: "What moved gas consumption in the month",
+        mbFxSub: "Change of the gas consumption per day, exact split",
         mbFxTotal: "Total change per day",
         mbFxNote: "Main factor: {f} ({v}), then {g} ({w}).",
         mbNoPrev: "There is no previous month in our history for this comparison.",
@@ -106,7 +102,6 @@ const i18n = {
         cbKGen: "Generation in constraint hours",
         cbKGas: "Extra gas from the lower efficiency",
         cbKGasUnit: "GWh thermal",
-        cbKVal: "Value at the HGSIDA (no CO2)",
         cbColUnit: "Unit",
         cbColDays: "Days",
         cbColMwh: "MWh in constraint",
@@ -115,7 +110,6 @@ const i18n = {
         cbColEff: "Efficiency (in / out)",
         cbColDelta: "Δ pts",
         cbColGas: "Extra gas GWh",
-        cbColVal: "Value k €",
         cbHoursShort: "h",
         cbNone: "No generic constraint in this month.",
         cbNote: "A negative change means that the constraint lowered the efficiency of the unit. The efficiency is modelled, so the size of the effect depends on the part-load assumption (see the Methodology).",
@@ -123,17 +117,17 @@ const i18n = {
         revShowTop: "Show fewer units",
         revLoading: "Loading the review…",
         revError: "The review data could not be loaded. The other tabs are not affected; please try again later.",
-        revNoBase: "No comparison is available for this day (there is no previous day with economics in our history).",
+        revNoBase: "No comparison is available for this day (there is no previous day with data in our history).",
         revFell: "fell",
         revRose: "rose",
-        revS1: "Fleet cost {dir} by {x} M € ({p}%) against {base}.",
-        revS1Same: "Fleet cost was almost unchanged ({p}%) against {base}.",
+        revS1: "Fleet gas consumption {dir} by {x} GWh thermal ({p}%) against {base}.",
+        revS1Same: "Fleet gas consumption was almost unchanged ({p}%) against {base}.",
         revS2: "Main factor: {f} ({v}{extra}).",
         revS3: "Then: {list}.",
         revAnd: "and",
         revBasePrev: "the previous day ({date})",
         revBase7: "the mean of the previous {n} days",
-        revPh: {"vol": ["lower generation", "higher generation", "generation volume"], "gas": ["a cheaper gas price", "a dearer gas price", "the gas price"], "co2": ["a lower CO2 price", "a higher CO2 price", "the CO2 price"], "mix": ["better efficiency / unit mix", "worse efficiency / unit mix", "efficiency / unit mix"]},
+        revPh: {"vol": ["lower generation", "higher generation", "generation volume"], "mix": ["better efficiency / unit mix", "worse efficiency / unit mix", "efficiency / unit mix"]},
         btnMethodology: "Methodology & Assumptions",
         btnMethodologyShort: "Methodology",
         methodLink: "Methodology →",
@@ -147,32 +141,28 @@ const i18n = {
         lgdDataType: "Data type",
         lgdIspSolid: "ISP (solid)",
         lgdScadaStriped: "SCADA (striped)",
-        lblHgsida: "HGSIDA price",
         lblCo2: "CO2 emissions",
         lblFleetEff: "Fleet efficiency",
-        lblAvgSrmc: "Average fleet SRMC",
         lblGasGen: "Gas generation",
-        lblTotalCost: "Total estimated cost",
-        ttlEcoTable: "Daily theoretical cost per unit",
-        subEcoTable: "SRMC = (HGSIDA / dynamic efficiency) + (dynamic CO2 factor × EUA price), with hourly load interpolation. Cost = SRMC × MWh.",
+        lblGasTh: "Gas consumption",
+        ttlEcoTable: "Daily gas use and efficiency per unit",
+        subEcoTable: "Gas use = MWh ÷ modelled efficiency; CO2 = MWh × modelled emission factor, both interpolated hourly from the load. The page shows no prices or costs.",
         thUnit: "Unit",
         thOutput: "Output (MWh)",
         thEff: "Efficiency",
+        thGas: "Gas (MWh th)",
         thCo2: "CO2 (t)",
-        thSrmc: "SRMC",
-        thCost: "Cost (€)",
-        lblHighSrmc: "Highest fleet SRMC",
-        lblLowSrmc: "Lowest fleet SRMC",
+        lblHighGen: "Highest generation",
+        lblLowGen: "Lowest generation",
         lblLowEff: "Lowest efficiency",
         lblHighEff: "Highest efficiency",
         dayWord: "Day",
-        ttlMonthly: "Monthly market and fleet performance",
-        subMonthly: "Gas price, fleet SRMC and fleet efficiency, one point per day",
-        legHgsida: "HGSIDA gas price",
-        legSrmc: "Average fleet SRMC",
+        ttlMonthly: "Monthly fleet performance",
+        subMonthly: "Gas generation and fleet efficiency, one point per day",
+        legGen: "Gas generation",
         legEff: "Fleet efficiency",
         axisDay: "Day of month",
-        axisCost: "Cost (€/MWh)",
+        axisGen: "Generation (GWh)",
         axisEff: "Efficiency (%)",
         lblMonthSurplus: "Monthly residual surplus (ISP)",
         lblMonthConstraints: "Monthly constraint-driven generation (SCADA)",
@@ -188,16 +178,12 @@ const i18n = {
         tipNoData: "No data for this day.",
         tipNoSurplus: "No surplus and no constraint-driven generation.",
                 lgdDayTotals: "Day total (MWh)",
-        ecoMissBoth: "The economics of the day need the SCADA output and the HGSIDA price. Both are still missing: they are published the next day.",
-        ecoMissScada: "The economics of the day need the SCADA output, which has not been published yet (it comes the next morning).",
-        ecoMissHgsida: "The economics of the day need the HGSIDA price, which has not been published yet (it comes the next day, around midday).",
-        ecoMissCalc: "The economics of this day have not been calculated yet: the next update will complete them.",
-        ecoMissOld: "There are no economics for this day in our history.",
-        revMissBoth: "The review needs the economics of the day, that is the SCADA output and the HGSIDA price. Both are still missing: they are published the next day.",
-        revMissScada: "The review needs the economics of the day, that is the SCADA output, which has not been published yet (it comes the next morning).",
-        revMissHgsida: "The review needs the economics of the day, that is the HGSIDA price, which has not been published yet (it comes the next day, around midday).",
-        revMissCalc: "The review needs the economics of the day, which have not been calculated yet: the next update will complete them.",
-        revMissOld: "There are no economics for this day in our history, so there is no review either.",
+        ecoMissScada: "The figures of the day need the SCADA output, which has not been published yet (it comes the next morning).",
+        ecoMissCalc: "The figures of this day have not been calculated yet: the next update will complete them.",
+        ecoMissOld: "There are no daily figures for this day in our history.",
+        revMissScada: "The review needs the figures of the day, that is the SCADA output, which has not been published yet (it comes the next morning).",
+        revMissCalc: "The review needs the figures of the day, which have not been calculated yet: the next update will complete them.",
+        revMissOld: "There are no daily figures for this day in our history, so there is no review either.",
         locale: "en-GB",
         today: "today",
         monthLabel: "Month:",
@@ -206,9 +192,7 @@ const i18n = {
         pillPending: "Pending SCADA",
         pillPendingShort: "Pending",
         revGoLatest: "Show the latest day with data ({date})",
-        pillHgsida: "Waiting for HGSIDA",
-        pillHgsidaShort: "Awaiting",
-        pillNoEco: "No economics",
+        pillNoEco: "No daily figures",
         pillNoEcoShort: "No data",
         btnClose: "Close",
         modalTitle: "Methodology, assumptions and limitations",
@@ -220,8 +204,8 @@ const i18n = {
             <h3 data-sec="all" class="mt-4 mb-2 text-xs font-bold text-acc-400">All tabs</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
                 <li><strong class="text-slate-200">Scope:</strong> gas-fired (CCGT) units on the Transmission System (IPTO/ADMIE) that appear in its files. Lignite units (e.g. Ptolemaida5) and large hydro (e.g. Agras) are excluded even where present in the same source files.</li>
-                <li><strong class="text-slate-200">Sources:</strong> IPTO/ADMIE (ISP = IPTO's scheduling of the 24 hours: ISP1 is the first run, around 18:00 the day before, and ISP2 the second, around midnight of the same day, which is the one used here; SCADA = actual operation, published the next morning), HEnEx (gas price indices) and OilPriceAPI (EU carbon price, used only as an input of the CO2 cost: the price itself is not shown). Updated four times a day (07:06, 10:00, 11:30 and 13:00, Greek time); the last 10 days are re-checked to catch late publications.</li>
-                <li><strong class="text-slate-200">Pending data:</strong> a day with no SCADA yet is marked "Pending SCADA" and shown using ISP only. A day with no HGSIDA yet has its economics deferred to the next run rather than shown incomplete. The pill next to the date shows the case: "Complete data", "Pending SCADA", "Waiting for HGSIDA" or "No economics".</li>
+                <li><strong class="text-slate-200">Sources:</strong> IPTO/ADMIE (ISP = IPTO's scheduling of the 24 hours: ISP1 is the first run, around 18:00 the day before, and ISP2 the second, around midnight of the same day, which is the one used here; SCADA = actual operation, published the next morning). Updated four times a day (07:06, 10:00, 11:30 and 13:00, Greek time); the last 10 days are re-checked to catch late publications.</li>
+                <li><strong class="text-slate-200">Pending data:</strong> a day with no SCADA yet is marked "Pending SCADA" and shown using ISP only. The pill next to the date shows the case: "Complete data", "Pending SCADA" or "No daily figures" (an older day for which our history has no daily figures).</li>
                     <li><strong class="text-slate-200">Disclaimer:</strong> This dashboard is for information only and is not investment advice.</li>
     </ul>
 
@@ -232,31 +216,30 @@ const i18n = {
                 <li><strong class="text-slate-200">Classes:</strong> units are grouped by an assumed efficiency into H-Class (Super-Efficient, 2 units), F-Class (Standard, 8) and Older generation &amp; peakers (3). The grouping is the analyst's, compiled from public web sources, and is given with reservations.</li>
             </ul>
 
-            <h3 data-sec="economics" class="mt-4 mb-2 text-xs font-bold text-acc-400">Daily economics</h3>
+            <h3 data-sec="economics" class="mt-4 mb-2 text-xs font-bold text-acc-400">Daily efficiency</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
-                <li><strong class="text-slate-200">Cost model:</strong> a theoretical cost, not realized revenue — one reference gas index (HGSIDA, the day-ahead price traded on that date) and a standardized CO2 cost per unit class.</li>
-                <li><strong class="text-slate-200">CO2 price:</strong> the EU carbon price is an input of the CO2 cost and is not shown on the page. It is an indicative EU ETS spot price as collected by OilPriceAPI (from market makers, not the official ICE settlement), rounded to €0.5/t and used as an estimate. When a real price isn't available, we use the last known real price (weekends) or a flat €85.00 (if none exists); such days are marked as estimated in the data.</li>
-                <li><strong class="text-slate-200">SRMC:</strong> short-run marginal cost — the fuel and CO2 cost of producing 1 MWh. The fleet average is the day's total cost divided by the day's MWh, i.e. weighted by output.</li>
-                <li><strong class="text-slate-200">Efficiency:</strong> not a nameplate figure but the day's effective efficiency = MWh × HGSIDA ÷ fuel cost; it depends on how heavily the units were loaded.</li>
+                <li><strong class="text-slate-200">Model:</strong> gas use and CO2 are modelled, not measured. For each hour the unit's SCADA output is placed between its assumed technical minimum and maximum, and its efficiency and CO2 factor are interpolated at that position. Gas use (MWh thermal) = MWh ÷ efficiency; CO2 (t) = MWh × CO2 factor.</li>
+                <li><strong class="text-slate-200">No prices:</strong> the page contains no gas prices, carbon prices or cost estimates; it shows physical quantities only.</li>
+                <li><strong class="text-slate-200">Efficiency:</strong> not a nameplate figure but the day's effective efficiency = MWh ÷ gas energy used; it depends on how heavily the units were loaded.</li>
             </ul>
 
             <h3 data-sec="monthly" class="mt-4 mb-2 text-xs font-bold text-acc-400">Monthly analytics</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
-                <li><strong class="text-slate-200">What it shows:</strong> one point per day of the selected month, not monthly averages. Only days with complete economics (SCADA and HGSIDA) appear; the current month fills in day by day.</li>
-            <li><strong class="text-slate-200">Boxes above the chart:</strong> the month against the previous one (per day, on average), what moved the cost in the month (the same exact split as in Daily review, on the per-day averages) and the availability of the units (units × days, with the returns of the month).</li>
-                <li><strong class="text-slate-200">The three lines:</strong> HGSIDA price and average fleet SRMC (€/MWh, left axis) and fleet efficiency (%, right axis), as defined in Daily economics.</li>
-                <li><strong class="text-slate-200">The line under the chart title:</strong> the extreme days of the month, with their date: highest and lowest average fleet SRMC and lowest and highest fleet efficiency. They change as days are added.</li>
+                <li><strong class="text-slate-200">What it shows:</strong> one point per day of the selected month, not monthly averages. Only days with complete figures (SCADA) appear; the current month fills in day by day.</li>
+            <li><strong class="text-slate-200">Boxes above the chart:</strong> the month against the previous one (per day, on average), what moved gas consumption in the month (the same exact split as in Daily review, on the per-day averages) and the availability of the units (units × days, with the returns of the month).</li>
+                <li><strong class="text-slate-200">The two lines:</strong> gas generation (GWh, left axis) and fleet efficiency (%, right axis), as defined in Daily efficiency.</li>
+                <li><strong class="text-slate-200">The line under the chart title:</strong> the extreme days of the month, with their date: highest and lowest gas generation and lowest and highest fleet efficiency. They change as days are added.</li>
         </ul>
 
             <h3 data-sec="surplus" class="mt-4 mb-2 text-xs font-bold text-acc-400">Generic constraints &amp; surplus</h3>
             <ul class="list-disc pl-5 space-y-2 mb-4 text-slate-400">
-            <li><strong class="text-slate-200">Effect per unit:</strong> for each unit in a generic constraint this month: the MWh and the hours in the constraint, the load and the modelled efficiency inside against outside the constraint hours, and the extra gas that the lower efficiency costs.</li>
+            <li><strong class="text-slate-200">Effect per unit:</strong> for each unit in a generic constraint this month: the MWh and the hours in the constraint, the load and the modelled efficiency inside against outside the constraint hours, and the extra gas (thermal energy) used because of the lower efficiency.</li>
                 <li><strong class="text-slate-200">Residual surplus (ISP):</strong> the daily value of the "Energy Surplus" row in IPTO's ISP2 file, in MWh. The page does not calculate it: IPTO writes it as a negative number and the page shows it as positive.</li>
                 <li><strong class="text-slate-200">Monthly totals:</strong> the sum of the days shown in the chart.</li>
                 <li><strong class="text-slate-200">Constraint-driven generation:</strong> the SCADA output of a gas unit during the hours IPTO's ISP2 lists it under a Generic Constraint. It approximates the residual ISP surplus; an imperfect proxy — the true surplus can't be independently verified.</li>
                 <li><strong class="text-slate-200">Pending days excluded:</strong> only days without SCADA are left out of the chart; days with zero constraints or near-zero surplus stay in.</li>
         </ul>
-            <h3 data-sec="review" class="mt-4 mb-2 text-xs font-bold text-acc-400">Daily review</h3><ul class="list-disc pl-5 space-y-2 mb-4 text-slate-400"><li><strong class="text-slate-200">What it shows:</strong> what changed in the gas fleet on the selected day against the previous day or against the mean of the previous days.</li><li><strong class="text-slate-200">What moved the cost:</strong> the change of the fleet cost, split exactly into the volume of generation, the gas price, the CO2 price and the efficiency / mix of the units. The four add up to the total, with no remainder. The CO2 price is only an input: the page shows its effect in euros, not the price.</li><li><strong class="text-slate-200">Units:</strong> sorted by their effect on the cost; a unit with no output that day appears with 0 MWh.</li><li><strong class="text-slate-200">Out and returns:</strong> a unit is out when it produces up to 1 MWh a day; it returns when it produces more than 1 MWh after at least 3 days out. &quot;N+&quot; means out since the start of our history (<span data-first-day>1 Jun 2026</span>).</li></ul>
+            <h3 data-sec="review" class="mt-4 mb-2 text-xs font-bold text-acc-400">Daily review</h3><ul class="list-disc pl-5 space-y-2 mb-4 text-slate-400"><li><strong class="text-slate-200">What it shows:</strong> what changed in the gas fleet on the selected day against the previous day or against the mean of the previous days.</li><li><strong class="text-slate-200">What moved gas consumption:</strong> the change of the fleet gas consumption (thermal energy), split exactly into the volume of generation and the efficiency / mix of the units. The two add up to the total, with no remainder.</li><li><strong class="text-slate-200">Units:</strong> sorted by their effect on gas consumption; a unit with no output that day appears with 0 MWh.</li><li><strong class="text-slate-200">Out and returns:</strong> a unit is out when it produces up to 1 MWh a day; it returns when it produces more than 1 MWh after at least 3 days out. &quot;N+&quot; means out since the start of our history (<span data-first-day>1 Jun 2026</span>).</li></ul>
         `,
         modalBodyDetailed: `
             <p class="mb-3">This Dashboard is an independent tool for monitoring and analyzing natural gas power plants in the Greek Energy Market, built and maintained by a single analyst, on open data. Figures are estimates and indications, not official statistics.</p>
@@ -264,9 +247,9 @@ const i18n = {
             <h3 data-sec="all" class="mt-4 mb-2 text-xs font-bold text-acc-400">All tabs</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
                 <li><strong class="text-slate-200">Scope:</strong> refers exclusively to natural gas (CCGT) power plants connected to the Transmission System (IPTO/ADMIE) that appear in its published files. Lignite units (e.g. Ptolemaida5) and large hydro (e.g. Agras) are excluded even when they appear in the same source files as the gas units. Co-generation units with locked 24/7 output (e.g. Alouminio) are likewise excluded from constraint tracking, since their output isn't market-responsive.</li>
-                <li><strong class="text-slate-200">Sources:</strong> Data is fetched daily from IPTO's (ADMIE) official reports (ISP & SCADA) and HEnEx (NGAS gas price indices); the CO2 price comes from OilPriceAPI (EU carbon price, €/t), one request a day, and is used only as an input of the CO2 cost: this page does not show or republish it. ISP is IPTO's scheduling of the 24 hours: ISP1 is the first run (around 18:00 the day before) and ISP2 the second (around midnight of the same day); this page uses ISP2.</li>
+                <li><strong class="text-slate-200">Sources:</strong> Data is fetched daily from IPTO's (ADMIE) official reports (ISP & SCADA). ISP is IPTO's scheduling of the 24 hours: ISP1 is the first run (around 18:00 the day before) and ISP2 the second (around midnight of the same day); this page uses ISP2.</li>
                 <li><strong class="text-slate-200">Updates:</strong> four times a day, at 07:06, 10:00, 11:30 and 13:00 Greek time, via a scheduled job. The last 10 days are re-checked on every run to catch late publications and corrections.</li>
-                <li><strong class="text-slate-200">Data completeness:</strong> SCADA telemetry for a given day is published by IPTO the following morning; until then, that day is marked "Pending SCADA" and shown using ISP data only. Similarly, HEnEx publishes the HGSIDA index for a given day on the following day, by around midday; until it appears, that day's economics are deferred entirely to the next run rather than calculated with an incomplete or zero value. The pill next to the date says which case the day is in: "Complete data"; "Pending SCADA" (shown with ISP only); "Waiting for HGSIDA" (one of the last 3 days: the SCADA is in and the economics wait for the price); "No economics" (an older day for which there are no economics). In the Daily economics and Daily review tabs such a day shows which data are missing and a button to the latest day with data.</li>
+                <li><strong class="text-slate-200">Data completeness:</strong> SCADA telemetry for a given day is published by IPTO the following morning; until then, that day is marked "Pending SCADA" and shown using ISP data only. The pill next to the date says which case the day is in: "Complete data"; "Pending SCADA" (shown with ISP only); "No daily figures" (an older day for which our history has no daily figures). In the Daily efficiency and Daily review tabs such a day shows which data are missing and a button to the latest day with data.</li>
                 <li><strong class="text-slate-200">History and time:</strong> the data start on <span data-first-day>1 Apr 2026</span>. Times are Greek time; on the days the clock changes (23 or 25 hours) all hours of the day are read.</li>
                     <li><strong class="text-slate-200">Disclaimer:</strong> This dashboard is for information only and is not investment advice.</li>
     </ul>
@@ -278,54 +261,49 @@ const i18n = {
                 <li><strong class="text-slate-200">Classes:</strong> units are grouped by an assumed efficiency into H-Class (Super-Efficient, 2 units), F-Class (Standard, 8) and Older generation &amp; peakers (3), and the chart sorts them by class. The grouping is the analyst's own, compiled from separate public sources on the web, and is given with reservations; it is not an official classification.</li>
             </ul>
 
-            <h3 data-sec="economics" class="mt-4 mb-2 text-xs font-bold text-acc-400">Daily economics</h3>
+            <h3 data-sec="economics" class="mt-4 mb-2 text-xs font-bold text-acc-400">Daily efficiency</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
-                <li><strong class="text-slate-200">Economics & fuel cost:</strong> Production cost is theoretically calculated using the daily HEnEx gas spot index (HGSIDA), divided by the specific Thermal Efficiency of each unit class, plus the standardized CO2 emission cost. HGSIDA is used uniformly across all units and hours as a simplifying assumption — HEnEx publishes several distinct gas price indices (HGSIDA, HGMBI, HGMSI, HGSIWD), and there is no public data indicating which index, if any, actually applied to a given unit's gas procurement at a given time. The HGSIDA of a date is the day-ahead price traded on that date for delivery on the next gas day (the index of the file of that trading day); the dashboard uses it as the gas price of the same date, a known simplification: using the price traded the day before would lower the total fuel cost by about 0.5 % and move every price change one day later.</li>
-                <li><strong class="text-slate-200">Dynamic fuel cost model:</strong> Fuel cost is not a single daily number per unit — it is recalculated separately for each hour, based on that hour's actual SCADA output. Each unit has an assumed technical minimum and nameplate maximum (MW), and an assumed efficiency and CO2 intensity at each of those two points. For a given hour, the model locates the unit's actual output linearly between its minimum and maximum, and uses that same position to linearly interpolate both its efficiency and its CO2 emission factor for that hour — a unit running near its technical minimum is assumed less efficient (and more carbon-intensive per MWh) than the same unit running near full load. Hourly fuel cost is then HGSIDA divided by that hour's interpolated efficiency, multiplied by the hour's MWh; CO2 cost follows the same hourly logic. The key simplifying assumption is linearity: real CCGT heat-rate curves are typically non-linear, with efficiency gains concentrated closer to full load — this model treats the relationship as a straight line between the two known points, in the absence of publicly available, unit-specific heat-rate curves. For any unit without published technical specifications, a generic fallback profile is used instead of unit-specific values.</li>
-                <li><strong class="text-slate-200">CO2 price & estimates:</strong> the EU carbon price (EUA, from OilPriceAPI) is used only as an input of the CO2 cost of each unit (tonnes × price); this page neither shows nor republishes it, and shows only the resulting costs and the emissions in tonnes. The price is an indicative EU ETS spot quote as collected by OilPriceAPI (aggregated from market makers, not the official ICE settlement); it is stored rounded to €0.5/t and used as an estimate. When a real price isn't available for a given date, the calculation deliberately defaults to the last known real price on weekends (the market is closed, so the previous real price is carried forward) or, if none exists at all, a flat placeholder (€85.00/t) — rather than leaving the calculation incomplete. Such days are marked as estimated in the data, and the estimate affects the CO2 cost of that day only.</li>
-                <li><strong class="text-slate-200">SRMC:</strong> short-run marginal cost — the fuel and CO2 cost of producing 1 MWh. The fleet average is the day's total cost divided by the day's MWh, i.e. weighted by output.</li>
-                <li><strong class="text-slate-200">Efficiency:</strong> not a nameplate figure but the day's effective efficiency = MWh × HGSIDA ÷ fuel cost. It follows from the hourly model above, so it depends on how heavily the units were loaded.</li>
-                <li><strong class="text-slate-200">The numbers on the page:</strong> HGSIDA price (€/MWh); CO2 emissions of the fleet (t, from the modelled emission factors); fleet efficiency (%) as above; average fleet SRMC (€/MWh); gas generation (MWh) is the day's SCADA total; total estimated cost (€) is fuel plus CO2 for all units.</li>
-                <li><strong class="text-slate-200">Table:</strong> per unit — output (MWh, from SCADA), effective efficiency, CO2 emissions (t), SRMC (€/MWh) and cost (€, for the whole day, not per MWh).</li>
+                <li><strong class="text-slate-200">What it shows:</strong> for each gas unit and for the fleet: output (MWh, from SCADA), gas used (MWh thermal), effective efficiency and CO2 emissions (t) of the selected day. These are physical quantities: the page contains no gas prices, carbon prices or cost estimates.</li>
+                <li><strong class="text-slate-200">Dynamic model:</strong> gas use and CO2 are not measured: they are modelled separately for each hour, based on that hour's actual SCADA output. Each unit has an assumed technical minimum and nameplate maximum (MW), and an assumed efficiency and CO2 intensity at each of those two points. For a given hour, the model locates the unit's actual output linearly between its minimum and maximum, and uses that same position to linearly interpolate both its efficiency and its CO2 emission factor for that hour — a unit running near its technical minimum is assumed less efficient (and more carbon-intensive per MWh) than the same unit running near full load. Hourly gas use is the hour's MWh divided by that hour's interpolated efficiency; hourly CO2 is the hour's MWh times the interpolated emission factor; the figures of the day are the sums of the hours. The key simplifying assumption is linearity: real CCGT heat-rate curves are typically non-linear, with efficiency gains concentrated closer to full load — this model treats the relationship as a straight line between the two known points, in the absence of publicly available, unit-specific heat-rate curves. For any unit without published technical specifications, a generic fallback profile is used instead of unit-specific values.</li>
+                <li><strong class="text-slate-200">Efficiency:</strong> not a nameplate figure but the day's effective efficiency = MWh ÷ gas energy used. It follows from the hourly model above, so it depends on how heavily the units were loaded.</li>
+                <li><strong class="text-slate-200">The numbers on the page:</strong> gas generation (MWh) is the day's SCADA total; gas consumption (MWh thermal) and CO2 emissions (t) are modelled as above; fleet efficiency (%) is the total MWh over the total gas energy used.</li>
+                <li><strong class="text-slate-200">Table:</strong> per unit — output (MWh, from SCADA), effective efficiency, gas used (MWh thermal) and CO2 emissions (t).</li>
             </ul>
 
             <h3 data-sec="monthly" class="mt-4 mb-2 text-xs font-bold text-acc-400">Monthly analytics</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
-                <li><strong class="text-slate-200">What it shows:</strong> one point per day of the selected month, not monthly averages. Only days with complete economics (SCADA and HGSIDA) appear; the current month fills in day by day.</li>
-            <li><strong class="text-slate-200">Boxes above the chart:</strong> the month against the previous one uses the averages <em>per day</em> of the days that have economics (fleet efficiency is the total MWh over the total gas energy; the HGSIDA is the simple mean of those days; the CO2 is shown as emissions, never as a price). What moved the cost uses the same logarithmic-mean method as Daily review, on the per-day averages of the two months. In the availability map each cell is the daily output of a unit: dark = out (up to 1 MWh), brighter = higher output relative to the unit's own maximum of the month; a frame marks a return after at least 3 days out; &quot;N+&quot; means out since the start of our history.</li>
-                <li><strong class="text-slate-200">The three lines:</strong> HGSIDA price and average fleet SRMC (€/MWh, left axis) and fleet efficiency (%, right axis), as defined in Daily economics.</li>
-                <li><strong class="text-slate-200">The line under the chart title:</strong> the extreme days of the month, with their date: highest and lowest average fleet SRMC and lowest and highest fleet efficiency. They change as days are added to the current month.</li>
-                <li><strong class="text-slate-200">How to read it:</strong> SRMC depends on the gas price, on the efficiency at which the units ran and on the CO2 price.</li>
-                <li><strong class="text-slate-200">Days without a value:</strong> a day with a zero SRMC or efficiency (no valid calculation) is not counted among the lowest values of the cards.</li>
+                <li><strong class="text-slate-200">What it shows:</strong> one point per day of the selected month, not monthly averages. Only days with complete figures (SCADA) appear; the current month fills in day by day.</li>
+            <li><strong class="text-slate-200">Boxes above the chart:</strong> the month against the previous one uses the averages <em>per day</em> of the days that have daily figures (fleet efficiency is the total MWh over the total gas energy; the CO2 is shown as emissions). What moved gas consumption uses the same logarithmic-mean method as Daily review, on the per-day averages of the two months. In the availability map each cell is the daily output of a unit: dark = out (up to 1 MWh), brighter = higher output relative to the unit's own maximum of the month; a frame marks a return after at least 3 days out; &quot;N+&quot; means out since the start of our history.</li>
+                <li><strong class="text-slate-200">The two lines:</strong> gas generation (GWh, left axis) and fleet efficiency (%, right axis), as defined in Daily efficiency.</li>
+                <li><strong class="text-slate-200">The line under the chart title:</strong> the extreme days of the month, with their date: highest and lowest gas generation and lowest and highest fleet efficiency. They change as days are added to the current month.</li>
+                <li><strong class="text-slate-200">Days without a value:</strong> a day with zero generation or efficiency (no valid calculation) is not counted among the lowest values.</li>
         </ul>
 
             <h3 data-sec="surplus" class="mt-4 mb-2 text-xs font-bold text-acc-400">Generic constraints &amp; surplus</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
                 <li><strong class="text-slate-200">Out-of-Merit Operation:</strong> Due to the "duck curve" and high RES penetration, IPTO frequently keeps units synchronized via Generic Constraints for system stability. The dashboard takes the gas units and the hours of these constraints from the ISP2 schedule (its GenericConstraints sheet) and counts the unit's actual SCADA output inside those hours as constraint-driven generation (windows are counted in whole hours: a start or an end at a half hour is rounded down to the hour) — not market-driven arbitrage. Prices are not compared: a unit can also run below its cost for other reasons (technical minimum, block orders, balancing), and this view does not count those hours. In practice, this is the only available way to approximate the residual surplus left over from the ISP's scheduling, though it is an imperfect proxy, since the schedule is not a measurement and the true magnitude of that residual surplus cannot be independently verified from public data on the day itself. IPTO publishes the curtailment orders for the RES stations connected to the transmission system only months later; they are the only independent check, and they measure a different quantity from the surplus.</li>
                 <li><strong class="text-slate-200">Which units count:</strong> only gas-fired units are tracked for constraints; lignite and large hydro units appearing in the same ISP file are filtered out, as is the co-generation unit with locked 24/7 output.</li>
-            <li><strong class="text-slate-200">Effect per unit:</strong> only hours with output are used. &quot;Inside&quot; are the hours of the constraint and &quot;outside&quot; the other hours of the same days. The extra gas is the gas used inside the constraint minus what the same MWh would need at the efficiency that the unit has outside it; its value uses the HGSIDA of each day and does not include the CO2. The efficiency is modelled (as in Daily economics), so the size of the effect depends on the part-load assumption (k = 0.30, see Limitations); a negative change in points means that the constraint lowered the efficiency.</li>
+            <li><strong class="text-slate-200">Effect per unit:</strong> only hours with output are used. &quot;Inside&quot; are the hours of the constraint and &quot;outside&quot; the other hours of the same days. The extra gas is the gas used inside the constraint minus what the same MWh would need at the efficiency that the unit has outside it, expressed as thermal energy (MWh thermal). The efficiency is modelled (as in Daily efficiency), so the size of the effect depends on the part-load assumption (k = 0.30, see Limitations); a negative change in points means that the constraint lowered the efficiency.</li>
                 <li><strong class="text-slate-200">Pending days vs. zero days:</strong> a day is excluded from the chart only when SCADA isn't available yet for it. A day with SCADA but zero recorded constraints, or with very low residual surplus, remains in the chart and is shown as zero — it is not treated the same as a pending day.</li>
                 <li><strong class="text-slate-200">Residual surplus (ISP):</strong> the daily value of the "Energy Surplus" row in IPTO's ISP2 file, in MWh. The page does not calculate it: IPTO writes it as a negative number and the page shows it as positive.</li>
                 <li><strong class="text-slate-200">Monthly totals:</strong> the sum of the days shown in the chart (days with SCADA).</li>
                 <li><strong class="text-slate-200">Two different quantities:</strong> the surplus is a figure of the schedule, whereas constraint-driven generation is actual output. They are compared as indications, not as a balance.</li>
         </ul>
-            <h3 data-sec="review" class="mt-4 mb-2 text-xs font-bold text-acc-400">Daily review</h3><ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400"><li><strong class="text-slate-200">What it shows:</strong> what changed in the gas fleet on the selected day. It follows the date picker and is calculated from the economics of the day and from our own derived figures (<code>data/review.json</code>), which the page loads at start together with the other data files.</li><li><strong class="text-slate-200">Comparison:</strong> &quot;Previous day&quot; is the calendar day before and needs its economics; &quot;7-day mean&quot; is the mean, day by day, of up to 7 previous days that have economics (at least 3).</li><li><strong class="text-slate-200">What moved the cost:</strong> the change of the fleet cost is split with the logarithmic-mean (LMDI) method, which is exact and does not depend on the order of the factors. Volume is the effect of the change of total MWh; gas price and CO2 price are the effects of the change of the price paid per unit of gas and per tonne; efficiency / mix is the effect of the change of the gas and CO2 used per MWh produced, i.e. which units ran and how loaded. The four add up to the total with no remainder (rounded to whole euros). The CO2 price is an input of the calculation and is not shown: only its effect in euros is.</li><li><strong class="text-slate-200">Units:</strong> every unit that ran that day or in the comparison, sorted by the change of its cost (the changes add up to the change of the fleet cost). The efficiency is modelled, as in Daily economics, and is compared with the median of the unit's previous 30 days with production (at least 5).</li><li><strong class="text-slate-200">Out and returns:</strong> a unit is out when it produces up to 1 MWh a day and returns when it produces more than 1 MWh after at least 3 days out; &quot;N+&quot; means that the stretch starts at the beginning of our history (<span data-first-day>1 Jun 2026</span>), so the real length is longer. A gap in the dates breaks a stretch.</li><li><strong class="text-slate-200">Generic constraints:</strong> the unit, the window of its constraint in the IPTO ISP2 file (clock hours) and the MWh produced in those hours (hourly SCADA).</li><li><strong class="text-slate-200">Limits:</strong> the cost is theoretical, as in Daily economics; the effects are indications, not accounting.</li></ul>
+            <h3 data-sec="review" class="mt-4 mb-2 text-xs font-bold text-acc-400">Daily review</h3><ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400"><li><strong class="text-slate-200">What it shows:</strong> what changed in the gas fleet on the selected day. It follows the date picker and is calculated from the figures of the day and from our own derived figures (<code>data/review.json</code>), which the page loads at start together with the other data files.</li><li><strong class="text-slate-200">Comparison:</strong> &quot;Previous day&quot; is the calendar day before and needs its figures; &quot;7-day mean&quot; is the mean, day by day, of up to 7 previous days that have daily figures (at least 3).</li><li><strong class="text-slate-200">What moved gas consumption:</strong> the change of the fleet gas consumption (thermal energy) is split with the logarithmic-mean (LMDI) method, which is exact and does not depend on the order of the factors. Volume is the effect of the change of total MWh; efficiency / mix is the effect of the change of the gas used per MWh produced, i.e. which units ran and how loaded. The two add up to the total with no remainder (rounded to whole MWh thermal).</li><li><strong class="text-slate-200">Units:</strong> every unit that ran that day or in the comparison, sorted by the change of its gas use (the changes add up to the change of the fleet gas consumption). The efficiency is modelled, as in Daily efficiency, and is compared with the median of the unit's previous 30 days with production (at least 5).</li><li><strong class="text-slate-200">Out and returns:</strong> a unit is out when it produces up to 1 MWh a day and returns when it produces more than 1 MWh after at least 3 days out; &quot;N+&quot; means that the stretch starts at the beginning of our history (<span data-first-day>1 Jun 2026</span>), so the real length is longer. A gap in the dates breaks a stretch.</li><li><strong class="text-slate-200">Generic constraints:</strong> the unit, the window of its constraint in the IPTO ISP2 file (clock hours) and the MWh produced in those hours (hourly SCADA).</li><li><strong class="text-slate-200">Limits:</strong> gas use is modelled, as in Daily efficiency; the effects are indications, not accounting.</li></ul>
 
             <h3 data-sec="limits" class="mt-4 mb-2 text-xs font-bold text-acc-400">Limitations</h3>
             <ul class="list-disc pl-5 space-y-2 mb-4 text-slate-400">
                 <li><strong class="text-slate-200">Data:</strong> SCADA data is published as preliminary/uncertified by IPTO and may be revised. The ISP is a schedule, not a measurement of actual delivery.</li>
-                <li><strong class="text-slate-200">Cost model:</strong> relies on a single simplified gas price reference (HGSIDA) rather than unit-specific procurement data, and does not reflect each unit's actual realized revenue or market settlement.</li>
-                <li><strong class="text-slate-200">Nature:</strong> this is an independent analysis of open data. It is not the official position of IPTO/ADMIE, HEnEx, or any other organisation.</li>
+                <li><strong class="text-slate-200">Nature:</strong> this is an independent analysis of open data. It is not the official position of IPTO/ADMIE or any other organisation.</li>
                 <li><strong class="text-slate-200">Assumptions:</strong> each unit's minimum and maximum load, efficiency and CO2 emissions, and its class, are assumptions compiled from public sources on the web (e.g. ENTSO-E, IPTO), not measurements. They are the analyst's responsibility and are given with reservations.</li>
                 <li><strong class="text-slate-200">Part-load efficiency:</strong> efficiency falls linearly from full load to the minimum load. The combined-cycle units of the F class lose the same share of their efficiency per unit of load below full load as the H class (about 30%: at half load a unit gives about 85% of its full-load efficiency); the older units keep their own values. The minimum loads of Thisvi, Thessaloniki, Heron and Megalopoli 5 were set where the hourly SCADA of each unit piles up. The real curves of the units are not known, and the units that run mostly near their minimum (Thisvi, Heron, Thessaloniki) are the most sensitive to this assumption.</li>
-                <li><strong class="text-slate-200">What the cost leaves out:</strong> only fuel and CO2 are counted; other costs (e.g. operation and maintenance, start-ups, gas transport) are not included.</li>
             </ul>
         `
     },
     el: {
         title: "Ανάλυση Ελληνικής Αγοράς Φυσικού Αερίου",
         load: { title: "Εκκίνηση", g1: "Λήψη δεδομένων", g2: "Προετοιμασία προβολών", s1: "Ανάγνωση δεδομένων", ready: "Το dashboard είναι έτοιμο!", error: "Τα δεδομένα δεν φορτώθηκαν. Ανανεώστε τη σελίδα σε λίγα λεπτά." },
-        source: "Πηγή δεδομένων: Επίσημα αρχεία ΑΔΜΗΕ (IPTO) & ΕΧΕ (HEnEx)",
+        source: "Πηγή δεδομένων: Επίσημα αρχεία ΑΔΜΗΕ (IPTO)",
         scopeTooltip: "Αφορά αποκλειστικά τις μονάδες ηλεκτροπαραγωγής από Φυσικό Αέριο (CCGT/OCGT) στο Διασυνδεδεμένο Σύστημα.",
         lastUpdate: "Τελευταία Ενημέρωση:",
         nextUpdate: "Επόμενη Ενημέρωση:",
@@ -333,7 +311,7 @@ const i18n = {
         nextUpdateMobile: "Επόμενη:",
         dateLabel: "Ημέρα:",
         tabOverview: "Ημερήσια επισκόπηση",
-        tabEconomics: "Ημερήσια οικονομικά",
+        tabEconomics: "Ημερήσια απόδοση",
         tabIspScada: "Μηνιαία ανάλυση",
         tabSurplus: "Περιορισμοί & πλεόνασμα",
         tabReview: "Ανασκόπηση ημέρας",
@@ -341,17 +319,16 @@ const i18n = {
         revPrev: "Προηγούμενη ημέρα",
         rev7d: "Μέσος όρος 7 ημερών",
         revTitle: "Ανασκόπηση ημέρας",
-        revKpiCost: "Κόστος στόλου",
         revKpiGen: "Παραγωγή αερίου",
-        revKpiSrmc: "Μέσο SRMC στόλου",
+        revKpiGasTh: "Κατανάλωση αερίου",
+        revKpiCo2: "Εκπομπές CO2",
+        revGWhTh: "GWh th",
+        revMWhTh: "MWh th",
         revKpiEff: "Απόδοση στόλου (μοντέλο)",
-        revKpiGas: "αέριο",
-        revMEur: "εκ. €",
-        revKEur: "χιλ. €",
         revPts: "μον.",
-        revFxTitle: "Τι κίνησε το κόστος",
+        revFxTitle: "Τι κίνησε την κατανάλωση αερίου",
         revFxSub: "Ακριβής διάσπαση της μεταβολής, χωρίς υπόλοιπο",
-        revFx: {"vol": "Όγκος παραγωγής", "gas": "Τιμή αερίου (HGSIDA)", "co2": "Τιμή CO2 (επίδραση σε ευρώ)", "mix": "Απόδοση / μείγμα μονάδων"},
+        revFx: {"vol": "Όγκος παραγωγής", "mix": "Απόδοση / μείγμα μονάδων"},
         revFxTotal: "Σύνολο μεταβολής",
         revDayTitle: "Συμβάντα της ημέρας",
         revDaySub: "Μονάδες εκτός, επιστροφές και generic constraints",
@@ -364,7 +341,7 @@ const i18n = {
         revAfter: "μετά από {n} ημέρες",
         revFirstDay: "Παραγωγή πρώτης ημέρας",
         revUnitsTitle: "Ποιες μονάδες έφεραν την αλλαγή",
-        revUnitsSub: "Ταξινομημένες κατά την επίδρασή τους στο κόστος (πράσινο = φθηνότερο, κόκκινο = ακριβότερο). Το χρώμα αριστερά είναι η κλάση της μονάδας.",
+        revUnitsSub: "Ταξινομημένες κατά την επίδρασή τους στην κατανάλωση αερίου (πράσινο = λιγότερο αέριο, κόκκινο = περισσότερο). Το χρώμα αριστερά είναι η κλάση της μονάδας.",
         revConShort: "constraint",
         revNoOutput: "χωρίς παραγωγή",
         revVsMedian: "vs διάμ. 30ημ.",
@@ -376,13 +353,11 @@ const i18n = {
         mbColMetric: "Μέγεθος",
         mbColChange: "Μεταβολή",
         mbGas: "Αέριο (GWh θερμικά / ημέρα)",
-        mbCost: "Κόστος στόλου (εκ. € / ημέρα)",
         mbGen: "Παραγωγή (GWh / ημέρα)",
         mbEff: "Απόδοση στόλου (%)",
-        mbHg: "HGSIDA (€/MWh)",
         mbCo2: "Εκπομπές CO2 (t / ημέρα)",
-        mbFxTitle: "Τι κίνησε το κόστος τον μήνα",
-        mbFxSub: "Μεταβολή του κόστους ανά ημέρα, ακριβής διάσπαση",
+        mbFxTitle: "Τι κίνησε την κατανάλωση αερίου τον μήνα",
+        mbFxSub: "Μεταβολή της κατανάλωσης αερίου ανά ημέρα, ακριβής διάσπαση",
         mbFxTotal: "Σύνολο μεταβολής ανά ημέρα",
         mbFxNote: "Κύριος παράγοντας: {f} ({v}), ακολουθεί {g} ({w}).",
         mbNoPrev: "Δεν υπάρχει προηγούμενος μήνας στο ιστορικό μας για αυτή τη σύγκριση.",
@@ -404,7 +379,6 @@ const i18n = {
         cbKGen: "Παραγωγή σε ώρες περιορισμού",
         cbKGas: "Επιπλέον αέριο λόγω χαμηλότερης απόδοσης",
         cbKGasUnit: "GWh θερμικά",
-        cbKVal: "Αξία στο HGSIDA (χωρίς CO2)",
         cbColUnit: "Μονάδα",
         cbColDays: "Ημέρες",
         cbColMwh: "MWh σε περιορισμό",
@@ -413,7 +387,6 @@ const i18n = {
         cbColEff: "Απόδοση (μέσα / έξω)",
         cbColDelta: "Δ μον.",
         cbColGas: "Επιπλέον αέριο GWh",
-        cbColVal: "Αξία χιλ. €",
         cbHoursShort: "ώ",
         cbNone: "Κανένας generic constraint αυτό τον μήνα.",
         cbNote: "Αρνητική μεταβολή σημαίνει ότι ο περιορισμός μείωσε την απόδοση της μονάδας. Η απόδοση είναι μοντελοποιημένη, άρα το μέγεθος της επίδρασης εξαρτάται από την παραδοχή μερικού φορτίου (βλ. Μεθοδολογία).",
@@ -421,17 +394,17 @@ const i18n = {
         revShowTop: "Λιγότερες μονάδες",
         revLoading: "Φόρτωση της ανασκόπησης…",
         revError: "Δεν φορτώθηκαν τα δεδομένα της ανασκόπησης. Τα υπόλοιπα tabs δεν επηρεάζονται· δοκίμασε ξανά αργότερα.",
-        revNoBase: "Δεν υπάρχει σύγκριση για αυτή την ημέρα (δεν υπάρχει προηγούμενη ημέρα με οικονομικά στο ιστορικό μας).",
+        revNoBase: "Δεν υπάρχει σύγκριση για αυτή την ημέρα (δεν υπάρχει προηγούμενη ημέρα με δεδομένα στο ιστορικό μας).",
         revFell: "έπεσε",
         revRose: "ανέβηκε",
-        revS1: "Το κόστος του στόλου {dir} κατά {x} εκ. € ({p}%) σε σχέση με {base}.",
-        revS1Same: "Το κόστος του στόλου έμεινε σχεδόν αμετάβλητο ({p}%) σε σχέση με {base}.",
+        revS1: "Η κατανάλωση αερίου του στόλου {dir} κατά {x} GWh θερμικά ({p}%) σε σχέση με {base}.",
+        revS1Same: "Η κατανάλωση αερίου του στόλου έμεινε σχεδόν αμετάβλητη ({p}%) σε σχέση με {base}.",
         revS2: "Κύριος παράγοντας: {f} ({v}{extra}).",
         revS3: "Ακολουθούν: {list}.",
         revAnd: "και",
         revBasePrev: "την προηγούμενη ημέρα ({date})",
         revBase7: "τον μέσο όρο των προηγούμενων {n} ημερών",
-        revPh: {"vol": ["η χαμηλότερη παραγωγή", "η υψηλότερη παραγωγή", "ο όγκος παραγωγής"], "gas": ["η φθηνότερη τιμή αερίου", "η ακριβότερη τιμή αερίου", "η τιμή αερίου"], "co2": ["η χαμηλότερη τιμή CO2", "η υψηλότερη τιμή CO2", "η τιμή CO2"], "mix": ["η καλύτερη απόδοση / το μείγμα μονάδων", "η χειρότερη απόδοση / το μείγμα μονάδων", "η απόδοση / το μείγμα μονάδων"]},
+        revPh: {"vol": ["η χαμηλότερη παραγωγή", "η υψηλότερη παραγωγή", "ο όγκος παραγωγής"], "mix": ["η καλύτερη απόδοση / το μείγμα μονάδων", "η χειρότερη απόδοση / το μείγμα μονάδων", "η απόδοση / το μείγμα μονάδων"]},
         btnMethodology: "Μεθοδολογία & Παραδοχές",
         btnMethodologyShort: "Μεθοδολογία",
         methodLink: "Μεθοδολογία →",
@@ -445,32 +418,28 @@ const i18n = {
         lgdDataType: "Τύπος δεδομένων",
         lgdIspSolid: "ISP (συμπαγής)",
         lgdScadaStriped: "SCADA (διαγραμμισμένη)",
-        lblHgsida: "Τιμή HGSIDA",
         lblCo2: "Εκπομπές CO2",
         lblFleetEff: "Απόδοση στόλου",
-        lblAvgSrmc: "Μέσο SRMC στόλου",
         lblGasGen: "Παραγωγή αερίου",
-        lblTotalCost: "Εκτιμώμενο συνολικό κόστος",
-        ttlEcoTable: "Ημερήσιο θεωρητικό κόστος ανά μονάδα",
-        subEcoTable: "SRMC = (HGSIDA / δυναμική απόδοση) + (δυναμικός συντελεστής CO2 × τιμή EUA), με ωριαία παρεμβολή του φορτίου. Κόστος = SRMC × MWh.",
+        lblGasTh: "Κατανάλωση αερίου",
+        ttlEcoTable: "Ημερήσια χρήση αερίου και απόδοση ανά μονάδα",
+        subEcoTable: "Χρήση αερίου = MWh ÷ μοντελοποιημένη απόδοση· CO2 = MWh × μοντελοποιημένος συντελεστής εκπομπών, με ωριαία παρεμβολή του φορτίου. Η σελίδα δεν δείχνει τιμές ή κόστη.",
         thUnit: "Μονάδα",
         thOutput: "Παραγωγή (MWh)",
         thEff: "Απόδοση",
+        thGas: "Αέριο (MWh th)",
         thCo2: "CO2 (t)",
-        thSrmc: "SRMC",
-        thCost: "Κόστος (€)",
-        lblHighSrmc: "Υψηλότερο SRMC στόλου",
-        lblLowSrmc: "Χαμηλότερο SRMC στόλου",
+        lblHighGen: "Υψηλότερη παραγωγή",
+        lblLowGen: "Χαμηλότερη παραγωγή",
         lblLowEff: "Χαμηλότερη απόδοση",
         lblHighEff: "Υψηλότερη απόδοση",
         dayWord: "Ημέρα",
-        ttlMonthly: "Μηνιαία πορεία αγοράς και στόλου",
-        subMonthly: "Τιμή αερίου, SRMC και απόδοση στόλου, ένα σημείο ανά ημέρα",
-        legHgsida: "Τιμή αερίου HGSIDA",
-        legSrmc: "Μέσο SRMC στόλου",
+        ttlMonthly: "Μηνιαία πορεία στόλου",
+        subMonthly: "Παραγωγή αερίου και απόδοση στόλου, ένα σημείο ανά ημέρα",
+        legGen: "Παραγωγή αερίου",
         legEff: "Απόδοση στόλου",
         axisDay: "Ημέρα του μήνα",
-        axisCost: "Κόστος (€/MWh)",
+        axisGen: "Παραγωγή (GWh)",
         axisEff: "Απόδοση (%)",
         lblMonthSurplus: "Μηνιαίο υπολειπόμενο πλεόνασμα (ISP)",
         lblMonthConstraints: "Μηνιαία παραγωγή λόγω περιορισμών (SCADA)",
@@ -486,16 +455,12 @@ const i18n = {
         tipNoData: "Χωρίς δεδομένα για αυτή την ημέρα.",
         tipNoSurplus: "Κανένα πλεόνασμα ούτε παραγωγή λόγω περιορισμών.",
                 lgdDayTotals: "Σύνολο ημέρας (MWh)",
-        ecoMissBoth: "Τα οικονομικά της ημέρας χρειάζονται την παραγωγή SCADA και την τιμή HGSIDA. Λείπουν και τα δύο: δημοσιεύονται την επόμενη ημέρα.",
-        ecoMissScada: "Τα οικονομικά της ημέρας χρειάζονται την παραγωγή SCADA, που δεν έχει δημοσιευτεί ακόμα (δημοσιεύεται το επόμενο πρωί).",
-        ecoMissHgsida: "Τα οικονομικά της ημέρας χρειάζονται την τιμή HGSIDA, που δεν έχει δημοσιευτεί ακόμα (δημοσιεύεται την επόμενη ημέρα, γύρω στο μεσημέρι).",
-        ecoMissCalc: "Τα οικονομικά αυτής της ημέρας δεν έχουν υπολογιστεί ακόμα: η επόμενη ενημέρωση θα τα συμπληρώσει.",
-        ecoMissOld: "Για αυτή την ημέρα δεν υπάρχουν οικονομικά στο ιστορικό μας.",
-        revMissBoth: "Η ανασκόπηση χρειάζεται τα οικονομικά της ημέρας, δηλαδή την παραγωγή SCADA και την τιμή HGSIDA. Λείπουν και τα δύο: δημοσιεύονται την επόμενη ημέρα.",
-        revMissScada: "Η ανασκόπηση χρειάζεται τα οικονομικά της ημέρας, δηλαδή την παραγωγή SCADA, που δεν έχει δημοσιευτεί ακόμα (δημοσιεύεται το επόμενο πρωί).",
-        revMissHgsida: "Η ανασκόπηση χρειάζεται τα οικονομικά της ημέρας, δηλαδή την τιμή HGSIDA, που δεν έχει δημοσιευτεί ακόμα (δημοσιεύεται την επόμενη ημέρα, γύρω στο μεσημέρι).",
-        revMissCalc: "Η ανασκόπηση χρειάζεται τα οικονομικά της ημέρας, που δεν έχουν υπολογιστεί ακόμα: η επόμενη ενημέρωση θα τα συμπληρώσει.",
-        revMissOld: "Για αυτή την ημέρα δεν υπάρχουν οικονομικά στο ιστορικό μας, άρα ούτε ανασκόπηση.",
+        ecoMissScada: "Τα μεγέθη της ημέρας χρειάζονται την παραγωγή SCADA, που δεν έχει δημοσιευτεί ακόμα (δημοσιεύεται το επόμενο πρωί).",
+        ecoMissCalc: "Τα μεγέθη αυτής της ημέρας δεν έχουν υπολογιστεί ακόμα: η επόμενη ενημέρωση θα τα συμπληρώσει.",
+        ecoMissOld: "Για αυτή την ημέρα δεν υπάρχουν ημερήσια μεγέθη στο ιστορικό μας.",
+        revMissScada: "Η ανασκόπηση χρειάζεται τα μεγέθη της ημέρας, δηλαδή την παραγωγή SCADA, που δεν έχει δημοσιευτεί ακόμα (δημοσιεύεται το επόμενο πρωί).",
+        revMissCalc: "Η ανασκόπηση χρειάζεται τα μεγέθη της ημέρας, που δεν έχουν υπολογιστεί ακόμα: η επόμενη ενημέρωση θα τα συμπληρώσει.",
+        revMissOld: "Για αυτή την ημέρα δεν υπάρχουν ημερήσια μεγέθη στο ιστορικό μας, άρα ούτε ανασκόπηση.",
         locale: "el-GR",
         today: "σήμερα",
         monthLabel: "Μήνας:",
@@ -504,9 +469,7 @@ const i18n = {
         pillPending: "Εκκρεμεί SCADA",
         pillPendingShort: "Εκκρεμεί",
         revGoLatest: "Δες την τελευταία ημέρα με δεδομένα ({date})",
-        pillHgsida: "Αναμονή HGSIDA",
-        pillHgsidaShort: "Αναμονή",
-        pillNoEco: "Χωρίς οικονομικά",
+        pillNoEco: "Χωρίς ημερήσια μεγέθη",
         pillNoEcoShort: "Χωρίς δεδομένα",
         btnClose: "Κλείσιμο",
         modalTitle: "Μεθοδολογία, παραδοχές και περιορισμοί",
@@ -518,8 +481,8 @@ const i18n = {
             <h3 data-sec="all" class="mt-4 mb-2 text-xs font-bold text-acc-400">Όλα τα tabs</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
                 <li><strong class="text-slate-200">Εύρος:</strong> μονάδες φυσικού αερίου (CCGT) στο Σύστημα Μεταφοράς (ΑΔΜΗΕ) που εμφανίζονται στα αρχεία του. Λιγνιτικές μονάδες (π.χ. Πτολεμαΐδα5) και μεγάλα υδροηλεκτρικά (π.χ. Άγρας) εξαιρούνται, ακόμα κι όταν εμφανίζονται στα ίδια αρχεία-πηγές.</li>
-                <li><strong class="text-slate-200">Πηγές:</strong> ΑΔΜΗΕ (ISP = ο προγραμματισμός του ΑΔΜΗΕ για το 24ωρο: το ISP1 είναι ο πρώτος, γύρω στις 18:00 της προηγούμενης ημέρας, και το ISP2 ο δεύτερος, γύρω στα μεσάνυχτα της ίδιας ημέρας, που είναι αυτός που χρησιμοποιείται εδώ· SCADA = πραγματική λειτουργία, δημοσιεύεται το επόμενο πρωί), HEnEx (δείκτες τιμής αερίου) και OilPriceAPI (τιμή CO2 της ΕΕ, που χρησιμοποιείται μόνο ως είσοδος του κόστους CO2: η ίδια η τιμή δεν εμφανίζεται). Ενημέρωση τέσσερις φορές την ημέρα (07:06, 10:00, 11:30 και 13:00, ώρα Ελλάδος)· οι τελευταίες 10 μέρες επανελέγχονται για καθυστερημένες δημοσιεύσεις.</li>
-                <li><strong class="text-slate-200">Ελλιπή δεδομένα:</strong> μέρα χωρίς SCADA ακόμα σημειώνεται "Pending SCADA" και δείχνεται μόνο με ISP. Μέρα χωρίς HGSIDA ακόμα αναβάλλει τα economics για το επόμενο run, αντί να δείχνει ελλιπή εγγραφή. Το pill δίπλα στην ημερομηνία δείχνει την περίπτωση: «Πλήρη δεδομένα», «Εκκρεμεί SCADA», «Αναμονή HGSIDA» ή «Χωρίς οικονομικά».</li>
+                <li><strong class="text-slate-200">Πηγές:</strong> ΑΔΜΗΕ (ISP = ο προγραμματισμός του ΑΔΜΗΕ για το 24ωρο: το ISP1 είναι ο πρώτος, γύρω στις 18:00 της προηγούμενης ημέρας, και το ISP2 ο δεύτερος, γύρω στα μεσάνυχτα της ίδιας ημέρας, που είναι αυτός που χρησιμοποιείται εδώ· SCADA = πραγματική λειτουργία, δημοσιεύεται το επόμενο πρωί). Ενημέρωση τέσσερις φορές την ημέρα (07:06, 10:00, 11:30 και 13:00, ώρα Ελλάδος)· οι τελευταίες 10 μέρες επανελέγχονται για καθυστερημένες δημοσιεύσεις.</li>
+                <li><strong class="text-slate-200">Ελλιπή δεδομένα:</strong> μέρα χωρίς SCADA ακόμα σημειώνεται "Pending SCADA" και δείχνεται μόνο με ISP. Το pill δίπλα στην ημερομηνία δείχνει την περίπτωση: «Πλήρη δεδομένα», «Εκκρεμεί SCADA» ή «Χωρίς ημερήσια μεγέθη» (παλαιότερη ημέρα για την οποία το ιστορικό μας δεν έχει ημερήσια μεγέθη).</li>
                     <li><strong class="text-slate-200">Αποποίηση ευθύνης:</strong> Το παρόν dashboard έχει ενημερωτικό χαρακτήρα και δεν αποτελεί επενδυτική συμβουλή.</li>
     </ul>
 
@@ -530,31 +493,30 @@ const i18n = {
                 <li><strong class="text-slate-200">Κλάσεις:</strong> οι μονάδες ομαδοποιούνται με βάση μια υποθετική απόδοση σε H-Class (Super-Efficient, 2 μονάδες), F-Class (Standard, 8) και Παλαιότερες και μονάδες αιχμής (3). Η ομαδοποίηση είναι του αναλυτή, συγκεντρωμένη από δημόσιες πηγές του διαδικτύου, και δίνεται με επιφύλαξη.</li>
             </ul>
 
-            <h3 data-sec="economics" class="mt-4 mb-2 text-xs font-bold text-acc-400">Ημερήσια οικονομικά</h3>
+            <h3 data-sec="economics" class="mt-4 mb-2 text-xs font-bold text-acc-400">Ημερήσια απόδοση</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
-                <li><strong class="text-slate-200">Μοντέλο κόστους:</strong> θεωρητικό κόστος, όχι πραγματικό έσοδο — ένας ενιαίος δείκτης αναφοράς αερίου (HGSIDA, η τιμή day-ahead που διαπραγματεύτηκε εκείνη την ημερομηνία) και τυποποιημένο κόστος CO2 ανά κλάση μονάδας.</li>
-                <li><strong class="text-slate-200">Τιμή CO2:</strong> η τιμή CO2 της ΕΕ είναι είσοδος του κόστους CO2 και δεν εμφανίζεται στη σελίδα. Είναι ενδεικτική τιμή spot του EU ETS, όπως τη συλλέγει το OilPriceAPI (από market makers, όχι το επίσημο κλείσιμο του ICE), στρογγυλοποιημένη στα 0,5 €/t και χρησιμοποιούμενη ως εκτίμηση. Όταν δεν υπάρχει διαθέσιμη πραγματική τιμή, χρησιμοποιείται η τελευταία γνωστή πραγματική τιμή (Σαββατοκύριακα) ή σταθερή τιμή €85.00 (αν δεν υπάρχει καμία)· οι ημέρες αυτές σημειώνονται ως εκτιμήσεις στα δεδομένα.</li>
-                <li><strong class="text-slate-200">SRMC:</strong> βραχυχρόνιο οριακό κόστος: το κόστος καυσίμου και CO2 για την παραγωγή 1 MWh. Το μέσο SRMC στόλου είναι το συνολικό κόστος της ημέρας διά τις MWh της, δηλαδή σταθμισμένο με την παραγωγή.</li>
-                <li><strong class="text-slate-200">Απόδοση:</strong> δεν είναι ονομαστική τιμή αλλά η ενεργός απόδοση της ημέρας = MWh × HGSIDA ÷ κόστος καυσίμου· εξαρτάται από το πόσο φορτισμένες δούλεψαν οι μονάδες.</li>
+                <li><strong class="text-slate-200">Μοντέλο:</strong> η χρήση αερίου και το CO2 είναι μοντελοποιημένα, όχι μετρημένα. Για κάθε ώρα, η παραγωγή SCADA της μονάδας τοποθετείται ανάμεσα στο παραδοχικό τεχνικό ελάχιστο και μέγιστο, και σε αυτή τη θέση παρεμβάλλονται η απόδοση και ο συντελεστής CO2. Χρήση αερίου (MWh θερμικά) = MWh ÷ απόδοση· CO2 (t) = MWh × συντελεστής CO2.</li>
+                <li><strong class="text-slate-200">Χωρίς τιμές:</strong> η σελίδα δεν περιέχει τιμές αερίου ή CO2 ούτε εκτιμήσεις κόστους· δείχνει μόνο φυσικά μεγέθη.</li>
+                <li><strong class="text-slate-200">Απόδοση:</strong> δεν είναι ονομαστική τιμή αλλά η ενεργός απόδοση της ημέρας = MWh ÷ ενέργεια αερίου που χρησιμοποιήθηκε· εξαρτάται από το πόσο φορτισμένες δούλεψαν οι μονάδες.</li>
             </ul>
 
             <h3 data-sec="monthly" class="mt-4 mb-2 text-xs font-bold text-acc-400">Μηνιαία ανάλυση</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
-                <li><strong class="text-slate-200">Τι δείχνει:</strong> ένα σημείο ανά ημέρα του επιλεγμένου μήνα, όχι μηνιαίους μέσους όρους. Εμφανίζονται μόνο ημέρες με ολοκληρωμένα οικονομικά (SCADA και HGSIDA)· ο τρέχων μήνας γεμίζει μέρα με τη μέρα.</li>
-            <li><strong class="text-slate-200">Boxes πάνω από το γράφημα:</strong> ο μήνας έναντι του προηγούμενου (ανά ημέρα, κατά μέσο όρο), τι κίνησε το κόστος τον μήνα (η ίδια ακριβής διάσπαση με την Ανασκόπηση ημέρας, στους μέσους όρους ανά ημέρα) και η διαθεσιμότητα των μονάδων (μονάδες × ημέρες, με τις επιστροφές του μήνα).</li>
-                <li><strong class="text-slate-200">Οι τρεις γραμμές:</strong> τιμή HGSIDA και μέσο SRMC στόλου (€/MWh, αριστερός άξονας) και απόδοση στόλου (%, δεξιός άξονας), όπως ορίζονται στα Ημερήσια οικονομικά.</li>
-                <li><strong class="text-slate-200">Η γραμμή κάτω από τον τίτλο του γραφήματος:</strong> οι ακραίες ημέρες του μήνα, με την ημερομηνία τους: υψηλότερο και χαμηλότερο μέσο SRMC στόλου, χαμηλότερη και υψηλότερη απόδοση. Αλλάζουν όσο προστίθενται ημέρες.</li>
+                <li><strong class="text-slate-200">Τι δείχνει:</strong> ένα σημείο ανά ημέρα του επιλεγμένου μήνα, όχι μηνιαίους μέσους όρους. Εμφανίζονται μόνο ημέρες με ολοκληρωμένα μεγέθη (SCADA)· ο τρέχων μήνας γεμίζει μέρα με τη μέρα.</li>
+            <li><strong class="text-slate-200">Boxes πάνω από το γράφημα:</strong> ο μήνας έναντι του προηγούμενου (ανά ημέρα, κατά μέσο όρο), τι κίνησε την κατανάλωση αερίου τον μήνα (η ίδια ακριβής διάσπαση με την Ανασκόπηση ημέρας, στους μέσους όρους ανά ημέρα) και η διαθεσιμότητα των μονάδων (μονάδες × ημέρες, με τις επιστροφές του μήνα).</li>
+                <li><strong class="text-slate-200">Οι δύο γραμμές:</strong> παραγωγή αερίου (GWh, αριστερός άξονας) και απόδοση στόλου (%, δεξιός άξονας), όπως ορίζονται στην Ημερήσια απόδοση.</li>
+                <li><strong class="text-slate-200">Η γραμμή κάτω από τον τίτλο του γραφήματος:</strong> οι ακραίες ημέρες του μήνα, με την ημερομηνία τους: υψηλότερη και χαμηλότερη παραγωγή αερίου, χαμηλότερη και υψηλότερη απόδοση στόλου. Αλλάζουν όσο προστίθενται ημέρες.</li>
         </ul>
 
             <h3 data-sec="surplus" class="mt-4 mb-2 text-xs font-bold text-acc-400">Περιορισμοί συστήματος &amp; πλεόνασμα</h3>
             <ul class="list-disc pl-5 space-y-2 mb-4 text-slate-400">
-            <li><strong class="text-slate-200">Επίδραση ανά μονάδα:</strong> για κάθε μονάδα σε generic constraint τον μήνα: τα MWh και οι ώρες σε περιορισμό, το φορτίο και η μοντελοποιημένη απόδοση μέσα έναντι έξω από τις ώρες του περιορισμού, και το επιπλέον αέριο που κοστίζει η χαμηλότερη απόδοση.</li>
+            <li><strong class="text-slate-200">Επίδραση ανά μονάδα:</strong> για κάθε μονάδα σε generic constraint τον μήνα: τα MWh και οι ώρες σε περιορισμό, το φορτίο και η μοντελοποιημένη απόδοση μέσα έναντι έξω από τις ώρες του περιορισμού, και το επιπλέον αέριο (θερμική ενέργεια) που χρησιμοποιείται λόγω της χαμηλότερης απόδοσης.</li>
                 <li><strong class="text-slate-200">Residual surplus (ISP):</strong> η ημερήσια τιμή της γραμμής «Energy Surplus» του αρχείου ISP2 του ΑΔΜΗΕ, σε MWh. Δεν την υπολογίζει η σελίδα· ο ΑΔΜΗΕ τη γράφει αρνητική και η σελίδα τη δείχνει θετική.</li>
                 <li><strong class="text-slate-200">Μηνιαία σύνολα:</strong> το άθροισμα των ημερών που φαίνονται στο γράφημα.</li>
                 <li><strong class="text-slate-200">Constraint-driven παραγωγή:</strong> η παραγωγή SCADA μονάδας αερίου τις ώρες που το ISP2 του ΑΔΜΗΕ την έχει σε Generic Constraint. Προσεγγίζει το residual surplus του ISP· ατελές proxy — το πραγματικό surplus δεν επαληθεύεται ανεξάρτητα.</li>
                 <li><strong class="text-slate-200">Εξαιρούνται μόνο οι pending μέρες:</strong> μόνο μέρες χωρίς SCADA μένουν εκτός γραφήματος· μέρες με μηδενικά constraints ή σχεδόν μηδενικό surplus εξακολουθούν να απεικονίζονται κανονικά.</li>
         </ul>
-            <h3 data-sec="review" class="mt-4 mb-2 text-xs font-bold text-acc-400">Ανασκόπηση ημέρας</h3><ul class="list-disc pl-5 space-y-2 mb-4 text-slate-400"><li><strong class="text-slate-200">Τι δείχνει:</strong> τι άλλαξε στον στόλο αερίου την επιλεγμένη ημέρα σε σχέση με την προηγούμενη ημέρα ή με τον μέσο όρο των προηγούμενων.</li><li><strong class="text-slate-200">Τι κίνησε το κόστος:</strong> η μεταβολή του κόστους του στόλου, χωρισμένη ακριβώς σε όγκο παραγωγής, τιμή αερίου, τιμή CO2 και απόδοση / μείγμα μονάδων. Τα τέσσερα αθροίζουν στο σύνολο, χωρίς υπόλοιπο. Η τιμή CO2 είναι μόνο είσοδος: η σελίδα δείχνει την επίδρασή της σε ευρώ, όχι την τιμή.</li><li><strong class="text-slate-200">Μονάδες:</strong> ταξινομημένες κατά την επίδρασή τους στο κόστος· μονάδα χωρίς παραγωγή εκείνη την ημέρα εμφανίζεται με 0 MWh.</li><li><strong class="text-slate-200">Εκτός και επιστροφές:</strong> μια μονάδα είναι εκτός όταν παράγει έως 1 MWh την ημέρα· επιστρέφει όταν παράγει πάνω από 1 MWh μετά από τουλάχιστον 3 ημέρες εκτός. Το «N+» σημαίνει εκτός από την αρχή του ιστορικού μας (<span data-first-day>1 Ιουν 2026</span>).</li></ul>
+            <h3 data-sec="review" class="mt-4 mb-2 text-xs font-bold text-acc-400">Ανασκόπηση ημέρας</h3><ul class="list-disc pl-5 space-y-2 mb-4 text-slate-400"><li><strong class="text-slate-200">Τι δείχνει:</strong> τι άλλαξε στον στόλο αερίου την επιλεγμένη ημέρα σε σχέση με την προηγούμενη ημέρα ή με τον μέσο όρο των προηγούμενων.</li><li><strong class="text-slate-200">Τι κίνησε την κατανάλωση αερίου:</strong> η μεταβολή της κατανάλωσης αερίου του στόλου (θερμική ενέργεια), χωρισμένη ακριβώς σε όγκο παραγωγής και απόδοση / μείγμα μονάδων. Τα δύο αθροίζουν στο σύνολο, χωρίς υπόλοιπο.</li><li><strong class="text-slate-200">Μονάδες:</strong> ταξινομημένες κατά την επίδρασή τους στην κατανάλωση αερίου· μονάδα χωρίς παραγωγή εκείνη την ημέρα εμφανίζεται με 0 MWh.</li><li><strong class="text-slate-200">Εκτός και επιστροφές:</strong> μια μονάδα είναι εκτός όταν παράγει έως 1 MWh την ημέρα· επιστρέφει όταν παράγει πάνω από 1 MWh μετά από τουλάχιστον 3 ημέρες εκτός. Το «N+» σημαίνει εκτός από την αρχή του ιστορικού μας (<span data-first-day>1 Ιουν 2026</span>).</li></ul>
         `,
         modalBodyDetailed: `
             <p class="mb-3">Αυτό το Dashboard είναι ένα ανεξάρτητο εργαλείο παρακολούθησης και ανάλυσης μονάδων φυσικού αερίου στην Ελληνική Αγορά Ενέργειας, το οποίο χτίζεται και συντηρείται από έναν μόνο αναλυτή, πάνω σε ανοιχτά δεδομένα. Τα νούμερα είναι εκτιμήσεις και ενδείξεις, όχι επίσημη στατιστική.</p>
@@ -562,9 +524,9 @@ const i18n = {
             <h3 data-sec="all" class="mt-4 mb-2 text-xs font-bold text-acc-400">Όλα τα tabs</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
                 <li><strong class="text-slate-200">Εύρος:</strong> αφορά αποκλειστικά μονάδες φυσικού αερίου (CCGT) συνδεδεμένες στο Σύστημα Μεταφοράς (ΑΔΜΗΕ) που εμφανίζονται στα δημοσιευμένα αρχεία του. Λιγνιτικές μονάδες (π.χ. Πτολεμαΐδα5) και μεγάλα υδροηλεκτρικά (π.χ. Άγρας) εξαιρούνται ακόμα κι όταν εμφανίζονται στα ίδια αρχεία-πηγές με τις μονάδες αερίου. Μονάδες συμπαραγωγής με κλειδωμένη παραγωγή 24/7 (π.χ. Αλουμίνιο) εξαιρούνται επίσης από την παρακολούθηση constraints, αφού η παραγωγή τους δεν ανταποκρίνεται στην αγορά.</li>
-                <li><strong class="text-slate-200">Πηγές δεδομένων:</strong> Αντλούνται καθημερινά από τον ΑΔΜΗΕ (ISP & SCADA) και το HEnEx (Δείκτες NGAS)· η τιμή CO2 προέρχεται από το OilPriceAPI (τιμή CO2 της ΕΕ, €/t), με ένα αίτημα την ημέρα, και χρησιμοποιείται μόνο ως είσοδος του κόστους CO2: η σελίδα δεν την εμφανίζει ούτε την αναδημοσιεύει. Το ISP είναι ο προγραμματισμός του ΑΔΜΗΕ για το 24ωρο: το ISP1 είναι ο πρώτος (γύρω στις 18:00 της προηγούμενης ημέρας) και το ISP2 ο δεύτερος (γύρω στα μεσάνυχτα της ίδιας ημέρας)· η σελίδα χρησιμοποιεί το ISP2.</li>
+                <li><strong class="text-slate-200">Πηγές δεδομένων:</strong> Αντλούνται καθημερινά από τον ΑΔΜΗΕ (ISP & SCADA). Το ISP είναι ο προγραμματισμός του ΑΔΜΗΕ για το 24ωρο: το ISP1 είναι ο πρώτος (γύρω στις 18:00 της προηγούμενης ημέρας) και το ISP2 ο δεύτερος (γύρω στα μεσάνυχτα της ίδιας ημέρας)· η σελίδα χρησιμοποιεί το ISP2.</li>
                 <li><strong class="text-slate-200">Ενημερώσεις:</strong> τέσσερις φορές την ημέρα, στις 07:06, 10:00, 11:30 και 13:00 (ώρα Ελλάδος), μέσω προγραμματισμένης εργασίας. Οι τελευταίες 10 μέρες επανελέγχονται σε κάθε run για καθυστερημένες δημοσιεύσεις και διορθώσεις.</li>
-                <li><strong class="text-slate-200">Πληρότητα δεδομένων:</strong> Τα δεδομένα SCADA για μια ημέρα δημοσιεύονται από τον ΑΔΜΗΕ το επόμενο πρωί· μέχρι τότε η ημέρα εμφανίζεται ως "Pending SCADA" με βάση μόνο τα δεδομένα ISP. Αντίστοιχα, το HEnEx δημοσιεύει το HGSIDA μιας ημέρας την επόμενη, γύρω στο μεσημέρι· μέχρι τότε τα economics της ημέρας αναβάλλονται εξολοκλήρου για το επόμενο run, αντί να υπολογιστούν με ελλιπή ή μηδενική τιμή. Το pill δίπλα στην ημερομηνία λέει σε ποια περίπτωση είναι η ημέρα: «Πλήρη δεδομένα»· «Εκκρεμεί SCADA» (δείχνεται μόνο με ISP)· «Αναμονή HGSIDA» (μία από τις τελευταίες 3 ημέρες: το SCADA υπάρχει και τα οικονομικά περιμένουν την τιμή)· «Χωρίς οικονομικά» (παλαιότερη ημέρα για την οποία δεν υπάρχουν οικονομικά). Στα tabs Ημερήσια οικονομικά και Ανασκόπηση ημέρας, μια τέτοια ημέρα δείχνει ποια δεδομένα λείπουν και ένα κουμπί προς την τελευταία ημέρα με δεδομένα.</li>
+                <li><strong class="text-slate-200">Πληρότητα δεδομένων:</strong> Τα δεδομένα SCADA για μια ημέρα δημοσιεύονται από τον ΑΔΜΗΕ το επόμενο πρωί· μέχρι τότε η ημέρα εμφανίζεται ως "Pending SCADA" με βάση μόνο τα δεδομένα ISP. Το pill δίπλα στην ημερομηνία λέει σε ποια περίπτωση είναι η ημέρα: «Πλήρη δεδομένα»· «Εκκρεμεί SCADA» (δείχνεται μόνο με ISP)· «Χωρίς ημερήσια μεγέθη» (παλαιότερη ημέρα για την οποία το ιστορικό μας δεν έχει ημερήσια μεγέθη). Στα tabs Ημερήσια απόδοση και Ανασκόπηση ημέρας, μια τέτοια ημέρα δείχνει ποια δεδομένα λείπουν και ένα κουμπί προς την τελευταία ημέρα με δεδομένα.</li>
                 <li><strong class="text-slate-200">Ιστορικό και ώρα:</strong> τα δεδομένα ξεκινούν από <span data-first-day>1 Απρ 2026</span>. Οι ώρες είναι ώρα Ελλάδος· τις ημέρες αλλαγής ώρας (23 ή 25 ώρες) διαβάζονται όλες οι ώρες της ημέρας.</li>
                     <li><strong class="text-slate-200">Αποποίηση ευθύνης:</strong> Το παρόν dashboard έχει ενημερωτικό χαρακτήρα και δεν αποτελεί επενδυτική συμβουλή.</li>
     </ul>
@@ -576,47 +538,42 @@ const i18n = {
                 <li><strong class="text-slate-200">Κλάσεις:</strong> οι μονάδες ομαδοποιούνται με βάση μια υποθετική απόδοση σε H-Class (Super-Efficient, 2 μονάδες), F-Class (Standard, 8) και Παλαιότερες και μονάδες αιχμής (3), και το γράφημα τις ταξινομεί κατά κλάση. Η ομαδοποίηση είναι του αναλυτή, συγκεντρωμένη από επιμέρους δημόσιες πηγές του διαδικτύου, και δίνεται με επιφύλαξη· δεν είναι επίσημος χαρακτηρισμός.</li>
             </ul>
 
-            <h3 data-sec="economics" class="mt-4 mb-2 text-xs font-bold text-acc-400">Ημερήσια οικονομικά</h3>
+            <h3 data-sec="economics" class="mt-4 mb-2 text-xs font-bold text-acc-400">Ημερήσια απόδοση</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
-                <li><strong class="text-slate-200">Κόστος παραγωγής:</strong> Υπολογίζεται θεωρητικά βάσει του δείκτη HEnEx (HGSIDA), διαιρούμενου με τον Βαθμό Απόδοσης της εκάστοτε κλάσης, προσθέτοντας το κόστος ρύπων CO2. Η HGSIDA χρησιμοποιείται ενιαία για όλες τις μονάδες και ώρες ως παραδοχή απλοποίησης — το HEnEx δημοσιεύει πολλαπλούς διακριτούς δείκτες τιμής αερίου (HGSIDA, HGMBI, HGMSI, HGSIWD), και δεν υπάρχουν δημόσια στοιχεία που να δείχνουν ποιος δείκτης, αν κάποιος, ίσχυσε πραγματικά για την προμήθεια αερίου συγκεκριμένης μονάδας σε συγκεκριμένη ώρα. Το HGSIDA μιας ημερομηνίας είναι η τιμή day-ahead που διαπραγματεύτηκε εκείνη την ημέρα για παράδοση την επόμενη ημέρα αερίου (ο δείκτης του αρχείου της ημέρας διαπραγμάτευσης)· το dashboard τη χρησιμοποιεί ως τιμή αερίου της ίδιας ημερομηνίας, γνωστή απλοποίηση: με την τιμή που διαπραγματεύτηκε την προηγούμενη ημέρα το συνολικό κόστος καυσίμου θα ήταν περίπου 0,5% χαμηλότερο και κάθε μεταβολή τιμής θα μετατοπιζόταν κατά μία ημέρα.</li>
-                <li><strong class="text-slate-200">Δυναμικό μοντέλο κόστους καυσίμου:</strong> Το κόστος καυσίμου δεν είναι ένα ενιαίο ημερήσιο νούμερο ανά μονάδα — υπολογίζεται ξεχωριστά για κάθε ώρα, βάσει της πραγματικής παραγωγής SCADA εκείνης της ώρας. Κάθε μονάδα έχει ένα παραδοχικό τεχνικό ελάχιστο και ονομαστικό μέγιστο (MW), και μια παραδοχική απόδοση και ένταση CO2 σε αυτά τα δύο άκρα. Για μια δεδομένη ώρα, το μοντέλο εντοπίζει την πραγματική παραγωγή γραμμικά ανάμεσα στο ελάχιστο και το μέγιστο, και με την ίδια αυτή θέση παρεμβάλλει γραμμικά τόσο την απόδοση όσο και τον συντελεστή εκπομπών CO2 της ώρας — μονάδα που λειτουργεί κοντά στο τεχνικό της ελάχιστο θεωρείται λιγότερο αποδοτική (και πιο ρυπογόνα ανά MWh) από την ίδια μονάδα σε πλήρες φορτίο. Το ωριαίο κόστος καυσίμου προκύπτει διαιρώντας την HGSIDA με την παρεμβαλλόμενη απόδοση της ώρας, επί τα MWh της ώρας· το κόστος CO2 ακολουθεί την ίδια ωριαία λογική. Η βασική παραδοχή απλοποίησης είναι η γραμμικότητα: οι πραγματικές καμπύλες heat-rate των CCGT δεν είναι συνήθως γραμμικές — το μοντέλο αντιμετωπίζει τη σχέση ως ευθεία γραμμή ανάμεσα στα δύο γνωστά άκρα, ελλείψει δημόσια διαθέσιμων, ανά-μονάδα καμπυλών heat-rate. Για μονάδα χωρίς δημοσιευμένα τεχνικά χαρακτηριστικά, χρησιμοποιείται γενικό προφίλ αντί για εξειδικευμένες τιμές.</li>
-                <li><strong class="text-slate-200">Τιμή CO2 & εκτιμήσεις:</strong> η τιμή CO2 της ΕΕ (EUA, από το OilPriceAPI) χρησιμοποιείται μόνο ως είσοδος του κόστους CO2 κάθε μονάδας (τόνοι × τιμή)· η σελίδα ούτε την εμφανίζει ούτε την αναδημοσιεύει, και δείχνει μόνο τα κόστη που προκύπτουν και τις εκπομπές σε τόνους. Η τιμή είναι ενδεικτική τιμή spot του EU ETS, όπως τη συλλέγει το OilPriceAPI (συγκεντρωτική από market makers, όχι το επίσημο κλείσιμο του ICE)· αποθηκεύεται στρογγυλοποιημένη στα 0,5 €/t και χρησιμοποιείται ως εκτίμηση. Όταν δεν υπάρχει διαθέσιμη πραγματική τιμή για μια ημερομηνία, ο υπολογισμός συνειδητά καταφεύγει στην τελευταία γνωστή πραγματική τιμή τα Σαββατοκύριακα (η αγορά είναι κλειστή, οπότε η προηγούμενη πραγματική τιμή μεταφέρεται) ή, αν δεν υπάρχει καμία τιμή, σε μια σταθερή τιμή αναφοράς (€85.00/τόνο) — αντί να αφήσει τον υπολογισμό ελλιπή. Οι ημέρες αυτές σημειώνονται ως εκτιμήσεις στα δεδομένα, και η εκτίμηση επηρεάζει μόνο το κόστος CO2 εκείνης της ημέρας.</li>
-                <li><strong class="text-slate-200">SRMC:</strong> βραχυχρόνιο οριακό κόστος: το κόστος καυσίμου και CO2 για την παραγωγή 1 MWh. Το μέσο SRMC στόλου είναι το συνολικό κόστος της ημέρας διά τις MWh της, δηλαδή σταθμισμένο με την παραγωγή.</li>
-                <li><strong class="text-slate-200">Απόδοση:</strong> δεν είναι ονομαστική τιμή αλλά η ενεργός απόδοση της ημέρας = MWh × HGSIDA ÷ κόστος καυσίμου. Προκύπτει από το ωριαίο μοντέλο παραπάνω, γι' αυτό εξαρτάται από το πόσο φορτισμένες δούλεψαν οι μονάδες.</li>
-                <li><strong class="text-slate-200">Τα νούμερα της σελίδας:</strong> τιμή HGSIDA (€/MWh)· εκπομπές CO2 του στόλου (t, από τους μοντελοποιημένους συντελεστές εκπομπών)· απόδοση στόλου (%) όπως παραπάνω· μέσο SRMC στόλου (€/MWh)· παραγωγή αερίου (MWh) είναι το σύνολο SCADA της ημέρας· εκτιμώμενο συνολικό κόστος (€) είναι καύσιμο συν CO2 για όλες τις μονάδες.</li>
-                <li><strong class="text-slate-200">Πίνακας:</strong> ανά μονάδα: παραγωγή (MWh από SCADA), ενεργός απόδοση, εκπομπές CO2 (t), SRMC (€/MWh) και κόστος (€, για όλη την ημέρα, όχι ανά MWh).</li>
+                <li><strong class="text-slate-200">Τι δείχνει:</strong> για κάθε μονάδα αερίου και για τον στόλο: παραγωγή (MWh από SCADA), αέριο που χρησιμοποιήθηκε (MWh θερμικά), ενεργός απόδοση και εκπομπές CO2 (t) της επιλεγμένης ημέρας. Είναι φυσικά μεγέθη: η σελίδα δεν περιέχει τιμές αερίου ή CO2 ούτε εκτιμήσεις κόστους.</li>
+                <li><strong class="text-slate-200">Δυναμικό μοντέλο:</strong> η χρήση αερίου και το CO2 δεν μετριούνται: μοντελοποιούνται ξεχωριστά για κάθε ώρα, βάσει της πραγματικής παραγωγής SCADA εκείνης της ώρας. Κάθε μονάδα έχει ένα παραδοχικό τεχνικό ελάχιστο και ονομαστικό μέγιστο (MW), και μια παραδοχική απόδοση και ένταση CO2 σε αυτά τα δύο άκρα. Για μια δεδομένη ώρα, το μοντέλο εντοπίζει την πραγματική παραγωγή γραμμικά ανάμεσα στο ελάχιστο και το μέγιστο, και με την ίδια αυτή θέση παρεμβάλλει γραμμικά τόσο την απόδοση όσο και τον συντελεστή εκπομπών CO2 της ώρας — μονάδα που λειτουργεί κοντά στο τεχνικό της ελάχιστο θεωρείται λιγότερο αποδοτική (και πιο ρυπογόνα ανά MWh) από την ίδια μονάδα σε πλήρες φορτίο. Η ωριαία χρήση αερίου προκύπτει διαιρώντας τα MWh της ώρας με την παρεμβαλλόμενη απόδοση της ώρας· το ωριαίο CO2 είναι τα MWh της ώρας επί τον παρεμβαλλόμενο συντελεστή εκπομπών· τα μεγέθη της ημέρας είναι τα αθροίσματα των ωρών. Η βασική παραδοχή απλοποίησης είναι η γραμμικότητα: οι πραγματικές καμπύλες heat-rate των CCGT δεν είναι συνήθως γραμμικές — το μοντέλο αντιμετωπίζει τη σχέση ως ευθεία γραμμή ανάμεσα στα δύο γνωστά άκρα, ελλείψει δημόσια διαθέσιμων, ανά-μονάδα καμπυλών heat-rate. Για μονάδα χωρίς δημοσιευμένα τεχνικά χαρακτηριστικά, χρησιμοποιείται γενικό προφίλ αντί για εξειδικευμένες τιμές.</li>
+                <li><strong class="text-slate-200">Απόδοση:</strong> δεν είναι ονομαστική τιμή αλλά η ενεργός απόδοση της ημέρας = MWh ÷ ενέργεια αερίου που χρησιμοποιήθηκε. Προκύπτει από το ωριαίο μοντέλο παραπάνω, γι' αυτό εξαρτάται από το πόσο φορτισμένες δούλεψαν οι μονάδες.</li>
+                <li><strong class="text-slate-200">Τα νούμερα της σελίδας:</strong> παραγωγή αερίου (MWh) είναι το σύνολο SCADA της ημέρας· κατανάλωση αερίου (MWh θερμικά) και εκπομπές CO2 (t) είναι μοντελοποιημένα όπως παραπάνω· απόδοση στόλου (%) είναι τα συνολικά MWh προς τη συνολική ενέργεια αερίου που χρησιμοποιήθηκε.</li>
+                <li><strong class="text-slate-200">Πίνακας:</strong> ανά μονάδα: παραγωγή (MWh από SCADA), ενεργός απόδοση, αέριο που χρησιμοποιήθηκε (MWh θερμικά) και εκπομπές CO2 (t).</li>
             </ul>
 
             <h3 data-sec="monthly" class="mt-4 mb-2 text-xs font-bold text-acc-400">Μηνιαία ανάλυση</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
-                <li><strong class="text-slate-200">Τι δείχνει:</strong> ένα σημείο ανά ημέρα του επιλεγμένου μήνα, όχι μηνιαίους μέσους όρους. Εμφανίζονται μόνο ημέρες με ολοκληρωμένα οικονομικά (SCADA και HGSIDA)· ο τρέχων μήνας γεμίζει μέρα με τη μέρα.</li>
-            <li><strong class="text-slate-200">Boxes πάνω από το γράφημα:</strong> ο μήνας έναντι του προηγούμενου χρησιμοποιεί μέσους όρους <em>ανά ημέρα</em> των ημερών που έχουν οικονομικά (η απόδοση στόλου είναι τα συνολικά MWh προς τη συνολική ενέργεια αερίου· το HGSIDA είναι ο απλός μέσος των ημερών αυτών· το CO2 εμφανίζεται ως εκπομπές, ποτέ ως τιμή). Το «τι κίνησε το κόστος» χρησιμοποιεί την ίδια μέθοδο λογαριθμικού μέσου με την Ανασκόπηση ημέρας, στους μέσους ανά ημέρα των δύο μηνών. Στον χάρτη διαθεσιμότητας κάθε κελί είναι η ημερήσια παραγωγή μιας μονάδας: σκούρο = εκτός (έως 1 MWh), φωτεινότερο = υψηλότερη παραγωγή σε σχέση με το μέγιστο της ίδιας μονάδας τον μήνα· το πλαίσιο δείχνει επιστροφή μετά από τουλάχιστον 3 ημέρες εκτός· το «N+» σημαίνει εκτός από την αρχή του ιστορικού μας.</li>
-                <li><strong class="text-slate-200">Οι τρεις γραμμές:</strong> τιμή HGSIDA και μέσο SRMC στόλου (€/MWh, αριστερός άξονας) και απόδοση στόλου (%, δεξιός άξονας), όπως ορίζονται στα Ημερήσια οικονομικά.</li>
-                <li><strong class="text-slate-200">Η γραμμή κάτω από τον τίτλο του γραφήματος:</strong> οι ακραίες ημέρες του μήνα, με την ημερομηνία τους: υψηλότερο και χαμηλότερο μέσο SRMC στόλου, χαμηλότερη και υψηλότερη απόδοση. Αλλάζουν όσο προστίθενται ημέρες στον τρέχοντα μήνα.</li>
-                <li><strong class="text-slate-200">Πώς διαβάζεται:</strong> το SRMC εξαρτάται από την τιμή του αερίου, από την απόδοση με την οποία δούλεψαν οι μονάδες και από την τιμή CO2.</li>
-                <li><strong class="text-slate-200">Ημέρες χωρίς τιμή:</strong> ημέρα με μηδενικό SRMC ή απόδοση (χωρίς έγκυρο υπολογισμό) δεν μετρά στις χαμηλότερες τιμές των καρτών.</li>
+                <li><strong class="text-slate-200">Τι δείχνει:</strong> ένα σημείο ανά ημέρα του επιλεγμένου μήνα, όχι μηνιαίους μέσους όρους. Εμφανίζονται μόνο ημέρες με ολοκληρωμένα μεγέθη (SCADA)· ο τρέχων μήνας γεμίζει μέρα με τη μέρα.</li>
+            <li><strong class="text-slate-200">Boxes πάνω από το γράφημα:</strong> ο μήνας έναντι του προηγούμενου χρησιμοποιεί μέσους όρους <em>ανά ημέρα</em> των ημερών που έχουν ημερήσια μεγέθη (η απόδοση στόλου είναι τα συνολικά MWh προς τη συνολική ενέργεια αερίου· το CO2 εμφανίζεται ως εκπομπές). Το «τι κίνησε την κατανάλωση αερίου» χρησιμοποιεί την ίδια μέθοδο λογαριθμικού μέσου με την Ανασκόπηση ημέρας, στους μέσους ανά ημέρα των δύο μηνών. Στον χάρτη διαθεσιμότητας κάθε κελί είναι η ημερήσια παραγωγή μιας μονάδας: σκούρο = εκτός (έως 1 MWh), φωτεινότερο = υψηλότερη παραγωγή σε σχέση με το μέγιστο της ίδιας μονάδας τον μήνα· το πλαίσιο δείχνει επιστροφή μετά από τουλάχιστον 3 ημέρες εκτός· το «N+» σημαίνει εκτός από την αρχή του ιστορικού μας.</li>
+                <li><strong class="text-slate-200">Οι δύο γραμμές:</strong> παραγωγή αερίου (GWh, αριστερός άξονας) και απόδοση στόλου (%, δεξιός άξονας), όπως ορίζονται στην Ημερήσια απόδοση.</li>
+                <li><strong class="text-slate-200">Η γραμμή κάτω από τον τίτλο του γραφήματος:</strong> οι ακραίες ημέρες του μήνα, με την ημερομηνία τους: υψηλότερη και χαμηλότερη παραγωγή αερίου, χαμηλότερη και υψηλότερη απόδοση στόλου. Αλλάζουν όσο προστίθενται ημέρες στον τρέχοντα μήνα.</li>
+                <li><strong class="text-slate-200">Ημέρες χωρίς τιμή:</strong> ημέρα με μηδενική παραγωγή ή απόδοση (χωρίς έγκυρο υπολογισμό) δεν μετρά στις χαμηλότερες τιμές.</li>
         </ul>
 
             <h3 data-sec="surplus" class="mt-4 mb-2 text-xs font-bold text-acc-400">Περιορισμοί συστήματος &amp; πλεόνασμα</h3>
             <ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400">
                 <li><strong class="text-slate-200">Λειτουργία Out-of-Merit:</strong> Λόγω υψηλής διείσδυσης ΑΠΕ, ο ΑΔΜΗΕ διατηρεί συχνά μονάδες συγχρονισμένες μέσω Generic Constraints για ευστάθεια συστήματος. Το dashboard παίρνει τις μονάδες αερίου και τις ώρες αυτών των constraints από τον προγραμματισμό ISP2 (το φύλλο GenericConstraints) και μετρά την πραγματική παραγωγή SCADA της μονάδας μέσα σε αυτές τις ώρες ως constraint-driven παραγωγή (τα παράθυρα μετρούν σε ολόκληρες ώρες: αρχή ή τέλος σε μισή ώρα στρογγυλοποιείται προς τα κάτω στην ώρα) — όχι ως market-driven arbitrage. Δεν συγκρίνονται τιμές: μια μονάδα μπορεί να λειτουργεί κάτω από το κόστος της και για άλλους λόγους (τεχνικό ελάχιστο, block orders, εξισορρόπηση), και αυτή η προβολή δεν μετρά εκείνες τις ώρες. Στην πράξη, αυτός είναι ο μόνος διαθέσιμος τρόπος προσέγγισης του residual surplus που απομένει από τον προγραμματισμό (ISP), αν και πρόκειται για ατελές proxy, καθώς ο προγραμματισμός δεν είναι μέτρηση και το πραγματικό μέγεθος αυτού του πλεονάσματος δεν μπορεί να επιβεβαιωθεί ανεξάρτητα από δημόσια δεδομένα την ίδια ημέρα. Ο ΑΔΜΗΕ δημοσιεύει τις εντολές περιορισμού των σταθμών ΑΠΕ του συστήματος μεταφοράς μόνο μήνες αργότερα· είναι ο μόνος ανεξάρτητος έλεγχος, αλλά αφορούν διαφορετικό μέγεθος από το πλεόνασμα.</li>
                 <li><strong class="text-slate-200">Ποιες μονάδες μετράνε:</strong> παρακολουθούνται μόνο μονάδες φυσικού αερίου· λιγνιτικές και μεγάλα υδροηλεκτρικά που εμφανίζονται στο ίδιο αρχείο ISP φιλτράρονται έξω, όπως και η μονάδα συμπαραγωγής με κλειδωμένη 24/7 παραγωγή.</li>
-            <li><strong class="text-slate-200">Επίδραση ανά μονάδα:</strong> χρησιμοποιούνται μόνο ώρες με παραγωγή. «Μέσα» είναι οι ώρες του περιορισμού και «έξω» οι υπόλοιπες ώρες των ίδιων ημερών. Το επιπλέον αέριο είναι το αέριο που χρησιμοποιήθηκε μέσα στον περιορισμό μείον όσο θα χρειαζόταν η ίδια ενέργεια (MWh) στην απόδοση που έχει η μονάδα έξω από αυτόν· η αξία του χρησιμοποιεί το HGSIDA κάθε ημέρας και δεν περιλαμβάνει το CO2. Η απόδοση είναι μοντελοποιημένη (όπως στα Ημερήσια οικονομικά), άρα το μέγεθος της επίδρασης εξαρτάται από την παραδοχή μερικού φορτίου (k = 0,30, βλ. Περιορισμοί)· αρνητική μεταβολή σε μονάδες σημαίνει ότι ο περιορισμός μείωσε την απόδοση.</li>
+            <li><strong class="text-slate-200">Επίδραση ανά μονάδα:</strong> χρησιμοποιούνται μόνο ώρες με παραγωγή. «Μέσα» είναι οι ώρες του περιορισμού και «έξω» οι υπόλοιπες ώρες των ίδιων ημερών. Το επιπλέον αέριο είναι το αέριο που χρησιμοποιήθηκε μέσα στον περιορισμό μείον όσο θα χρειαζόταν η ίδια ενέργεια (MWh) στην απόδοση που έχει η μονάδα έξω από αυτόν· εκφράζεται ως θερμική ενέργεια (MWh θερμικά). Η απόδοση είναι μοντελοποιημένη (όπως στην Ημερήσια απόδοση), άρα το μέγεθος της επίδρασης εξαρτάται από την παραδοχή μερικού φορτίου (k = 0,30, βλ. Περιορισμοί)· αρνητική μεταβολή σε μονάδες σημαίνει ότι ο περιορισμός μείωσε την απόδοση.</li>
                 <li><strong class="text-slate-200">Pending μέρες vs μηδενικές μέρες:</strong> μια μέρα εξαιρείται από το γράφημα μόνο όταν δεν υπάρχει ακόμα SCADA γι' αυτήν. Μέρα με SCADA αλλά μηδενικά καταγεγραμμένα constraints, ή με πολύ χαμηλό residual surplus, παραμένει στο γράφημα και δείχνεται ως μηδέν — δεν αντιμετωπίζεται όπως μια pending μέρα.</li>
                 <li><strong class="text-slate-200">Residual surplus (ISP):</strong> η ημερήσια τιμή της γραμμής «Energy Surplus» του αρχείου ISP2 του ΑΔΜΗΕ, σε MWh. Δεν την υπολογίζει η σελίδα· ο ΑΔΜΗΕ τη γράφει αρνητική και η σελίδα τη δείχνει θετική.</li>
                 <li><strong class="text-slate-200">Μηνιαία σύνολα:</strong> το άθροισμα των ημερών που φαίνονται στο γράφημα (ημέρες με SCADA).</li>
                 <li><strong class="text-slate-200">Δύο διαφορετικά μεγέθη:</strong> το πλεόνασμα είναι μέγεθος του προγράμματος, ενώ η constraint-driven παραγωγή είναι πραγματική παραγωγή. Συγκρίνονται ως ενδείξεις, όχι ως ισοζύγιο.</li>
         </ul>
-            <h3 data-sec="review" class="mt-4 mb-2 text-xs font-bold text-acc-400">Ανασκόπηση ημέρας</h3><ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400"><li><strong class="text-slate-200">Τι δείχνει:</strong> τι άλλαξε στον στόλο αερίου την επιλεγμένη ημέρα. Ακολουθεί την επιλογή ημερομηνίας και υπολογίζεται από τα οικονομικά της ημέρας και από δικά μας παράγωγα στοιχεία (<code>data/review.json</code>), που η σελίδα φορτώνει στην εκκίνηση, μαζί με τα άλλα αρχεία δεδομένων.</li><li><strong class="text-slate-200">Σύγκριση:</strong> η «προηγούμενη ημέρα» είναι η ημέρα του ημερολογίου πριν και χρειάζεται τα οικονομικά της· ο «μέσος όρος 7 ημερών» είναι ο μέσος, ημέρα με ημέρα, έως 7 προηγούμενων ημερών που έχουν οικονομικά (τουλάχιστον 3).</li><li><strong class="text-slate-200">Τι κίνησε το κόστος:</strong> η μεταβολή του κόστους του στόλου χωρίζεται με τη μέθοδο του λογαριθμικού μέσου (LMDI), που είναι ακριβής και δεν εξαρτάται από τη σειρά των παραγόντων. Ο όγκος είναι η επίδραση της μεταβολής των συνολικών MWh· η τιμή αερίου και η τιμή CO2 είναι οι επιδράσεις της μεταβολής της τιμής ανά μονάδα αερίου και ανά τόνο· η απόδοση / μείγμα είναι η επίδραση της μεταβολής του αερίου και του CO2 ανά παραγόμενη MWh, δηλαδή ποιες μονάδες δούλεψαν και πόσο φορτισμένες. Τα τέσσερα αθροίζουν στο σύνολο χωρίς υπόλοιπο (σε ακέραια ευρώ). Η τιμή CO2 είναι είσοδος του υπολογισμού και δεν εμφανίζεται· εμφανίζεται μόνο η επίδρασή της σε ευρώ.</li><li><strong class="text-slate-200">Μονάδες:</strong> κάθε μονάδα που δούλεψε εκείνη την ημέρα ή στη σύγκριση, ταξινομημένη κατά τη μεταβολή του κόστους της (οι μεταβολές αθροίζουν στη μεταβολή του κόστους του στόλου). Η απόδοση είναι μοντελοποιημένη, όπως στα Ημερήσια οικονομικά, και συγκρίνεται με τη διάμεσο των προηγούμενων 30 ημερών της μονάδας με παραγωγή (τουλάχιστον 5).</li><li><strong class="text-slate-200">Εκτός και επιστροφές:</strong> μια μονάδα είναι εκτός όταν παράγει έως 1 MWh την ημέρα και επιστρέφει όταν παράγει πάνω από 1 MWh μετά από τουλάχιστον 3 ημέρες εκτός· το «N+» σημαίνει ότι η σειρά αρχίζει από την αρχή του ιστορικού μας (<span data-first-day>1 Ιουν 2026</span>), άρα το πραγματικό διάστημα είναι μεγαλύτερο. Κενό στις ημερομηνίες σπάει τη σειρά.</li><li><strong class="text-slate-200">Generic constraints:</strong> η μονάδα, το παράθυρο του περιορισμού της στο αρχείο ISP2 του ΑΔΜΗΕ (ώρες ρολογιού) και τα MWh που παρήγαγε σε αυτές τις ώρες (ωριαίο SCADA).</li><li><strong class="text-slate-200">Όρια:</strong> το κόστος είναι θεωρητικό, όπως στα Ημερήσια οικονομικά· οι επιδράσεις είναι ενδείξεις, όχι λογιστική.</li></ul>
+            <h3 data-sec="review" class="mt-4 mb-2 text-xs font-bold text-acc-400">Ανασκόπηση ημέρας</h3><ul class="list-disc pl-5 space-y-2 mb-2 text-slate-400"><li><strong class="text-slate-200">Τι δείχνει:</strong> τι άλλαξε στον στόλο αερίου την επιλεγμένη ημέρα. Ακολουθεί την επιλογή ημερομηνίας και υπολογίζεται από τα μεγέθη της ημέρας και από δικά μας παράγωγα στοιχεία (<code>data/review.json</code>), που η σελίδα φορτώνει στην εκκίνηση, μαζί με τα άλλα αρχεία δεδομένων.</li><li><strong class="text-slate-200">Σύγκριση:</strong> η «προηγούμενη ημέρα» είναι η ημέρα του ημερολογίου πριν και χρειάζεται τα μεγέθη της· ο «μέσος όρος 7 ημερών» είναι ο μέσος, ημέρα με ημέρα, έως 7 προηγούμενων ημερών που έχουν ημερήσια μεγέθη (τουλάχιστον 3).</li><li><strong class="text-slate-200">Τι κίνησε την κατανάλωση αερίου:</strong> η μεταβολή της κατανάλωσης αερίου του στόλου (θερμική ενέργεια) χωρίζεται με τη μέθοδο του λογαριθμικού μέσου (LMDI), που είναι ακριβής και δεν εξαρτάται από τη σειρά των παραγόντων. Ο όγκος είναι η επίδραση της μεταβολής των συνολικών MWh· η απόδοση / μείγμα είναι η επίδραση της μεταβολής του αερίου ανά παραγόμενη MWh, δηλαδή ποιες μονάδες δούλεψαν και πόσο φορτισμένες. Τα δύο αθροίζουν στο σύνολο χωρίς υπόλοιπο (σε ακέραιες MWh θερμικά).</li><li><strong class="text-slate-200">Μονάδες:</strong> κάθε μονάδα που δούλεψε εκείνη την ημέρα ή στη σύγκριση, ταξινομημένη κατά τη μεταβολή της χρήσης αερίου της (οι μεταβολές αθροίζουν στη μεταβολή της κατανάλωσης του στόλου). Η απόδοση είναι μοντελοποιημένη, όπως στην Ημερήσια απόδοση, και συγκρίνεται με τη διάμεσο των προηγούμενων 30 ημερών της μονάδας με παραγωγή (τουλάχιστον 5).</li><li><strong class="text-slate-200">Εκτός και επιστροφές:</strong> μια μονάδα είναι εκτός όταν παράγει έως 1 MWh την ημέρα και επιστρέφει όταν παράγει πάνω από 1 MWh μετά από τουλάχιστον 3 ημέρες εκτός· το «N+» σημαίνει ότι η σειρά αρχίζει από την αρχή του ιστορικού μας (<span data-first-day>1 Ιουν 2026</span>), άρα το πραγματικό διάστημα είναι μεγαλύτερο. Κενό στις ημερομηνίες σπάει τη σειρά.</li><li><strong class="text-slate-200">Generic constraints:</strong> η μονάδα, το παράθυρο του περιορισμού της στο αρχείο ISP2 του ΑΔΜΗΕ (ώρες ρολογιού) και τα MWh που παρήγαγε σε αυτές τις ώρες (ωριαίο SCADA).</li><li><strong class="text-slate-200">Όρια:</strong> η χρήση αερίου είναι μοντελοποιημένη, όπως στην Ημερήσια απόδοση· οι επιδράσεις είναι ενδείξεις, όχι λογιστική.</li></ul>
 
             <h3 data-sec="limits" class="mt-4 mb-2 text-xs font-bold text-acc-400">Περιορισμοί</h3>
             <ul class="list-disc pl-5 space-y-2 mb-4 text-slate-400">
                 <li><strong class="text-slate-200">Δεδομένα:</strong> Τα δεδομένα SCADA δημοσιεύονται από τον ΑΔΜΗΕ ως προκαταρκτικά/μη πιστοποιημένα και μπορεί να αναθεωρηθούν. Το ISP είναι πρόγραμμα, όχι μέτρηση πραγματικής παράδοσης.</li>
-                <li><strong class="text-slate-200">Μοντέλο κόστους:</strong> βασίζεται σε έναν ενιαίο, απλοποιημένο δείκτη τιμής αερίου (HGSIDA) αντί για δεδομένα προμήθειας ανά μονάδα, και δεν αντανακλά το πραγματικό πραγματοποιηθέν έσοδο ή τον διακανονισμό αγοράς κάθε μονάδας.</li>
-                <li><strong class="text-slate-200">Φύση:</strong> πρόκειται για ανεξάρτητη ανάλυση ανοιχτών δεδομένων. Δεν αποτελεί επίσημη θέση του ΑΔΜΗΕ, του HEnEx, ή οποιουδήποτε άλλου οργανισμού.</li>
+                <li><strong class="text-slate-200">Φύση:</strong> πρόκειται για ανεξάρτητη ανάλυση ανοιχτών δεδομένων. Δεν αποτελεί επίσημη θέση του ΑΔΜΗΕ ή οποιουδήποτε άλλου οργανισμού.</li>
                 <li><strong class="text-slate-200">Υποθέσεις:</strong> το ελάχιστο και το μέγιστο φορτίο, η απόδοση και οι εκπομπές CO2 κάθε μονάδας, καθώς και η κλάση της, είναι υποθέσεις που συγκεντρώθηκαν από δημόσιες πηγές στο διαδίκτυο (π.χ. ENTSO-E, ΑΔΜΗΕ), όχι μετρήσεις. Είναι ευθύνη του αναλυτή και δίνονται με επιφύλαξη.</li>
                 <li><strong class="text-slate-200">Απόδοση σε μερικό φορτίο:</strong> η απόδοση πέφτει γραμμικά από το πλήρες φορτίο προς το ελάχιστο. Τα CCGT τύπου F χάνουν το ίδιο ποσοστό της απόδοσής τους ανά μονάδα φορτίου κάτω από το πλήρες όσο και οι H-class (περίπου 30%: στο μισό φορτίο μια μονάδα δίνει περίπου το 85% της απόδοσής της σε πλήρες φορτίο)· οι παλιότερες μονάδες κρατούν τις δικές τους τιμές. Τα ελάχιστα φορτία των Thisvi, Θεσσαλονίκης, Ήρωνα και Μεγαλόπολης 5 ορίστηκαν εκεί όπου συσσωρεύεται το ωριαίο SCADA κάθε μονάδας. Οι πραγματικές καμπύλες των μονάδων δεν είναι γνωστές, και οι μονάδες που δουλεύουν κυρίως κοντά στο ελάχιστο (Thisvi, Ήρων, Θεσσαλονίκη) είναι οι πιο ευαίσθητες σε αυτή την παραδοχή.</li>
-                <li><strong class="text-slate-200">Τι δεν περιλαμβάνει το κόστος:</strong> μετρούνται μόνο καύσιμο και CO2· άλλα κόστη (π.χ. λειτουργίας και συντήρησης, εκκινήσεις, μεταφορά αερίου) δεν περιλαμβάνονται.</li>
             </ul>
         `
     }
@@ -817,7 +774,6 @@ function applyData(json) {
     rawData.isp = json.isp_generation || [];
     rawData.scada = json.scada_generation || [];
     rawData.constrained = Array.isArray(json.daily_constrained_mwh) ? json.daily_constrained_mwh : null;
-    rawData.henex = json.henex_indices || [];
     rawData.efficiency = json.thermal_efficiency || [];
     rawData.days = json.days || [];
     rawData.daily_surplus = json.daily_surplus || [];
@@ -875,7 +831,7 @@ async function getJSON(path, opts) {
 let histManifest = null;
 const monthCache = {};        // «YYYY-MM» -> το περιεχόμενο του αρχείου του μήνα
 const monthInflight = {};     // «YYYY-MM» -> Promise που τρέχει (δύο επιλογές μαζί δεν κατεβάζουν δύο φορές το ίδιο αρχείο)
-const HIST_KEYS = ['isp_generation', 'scada_generation', 'henex_indices', 'daily_surplus', 'daily_gas_constraints', 'co2_prices', 'daily_economics', 'daily_constrained_mwh', 'scada_quality'];
+const HIST_KEYS = ['isp_generation', 'scada_generation', 'daily_surplus', 'daily_gas_constraints', 'daily_economics', 'daily_constrained_mwh', 'scada_quality'];
 
 async function loadManifest() {
     const man = await getJSON(MANIFEST_URL, { cache: 'no-cache' });

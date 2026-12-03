@@ -35,7 +35,7 @@ TZ = pytz.timezone('Europe/Athens')
 warnings.filterwarnings("ignore", message="Workbook contains no default style", category=UserWarning)
 
 # Ώρες των εξωτερικών εκτελέσεων (cron-job.org, ώρα Ελλάδος): πρωί μετά τη δημοσίευση του SCADA (~06:05)
-# και μεσημέρι μετά τη δημοσίευση του HGSIDA. Είναι η ΜΟΝΗ πηγή για το «Επόμενη ενημέρωση» της σελίδας.
+# και επαναλήψεις μέχρι το μεσημέρι (D54: κανένα δεδομένο δεν περιμένει πια αργότερα, τα τρεξίματα μένουν ως έχουν). Είναι η ΜΟΝΗ πηγή για το «Επόμενη ενημέρωση» της σελίδας.
 # Αν αλλάξουν τα jobs στο cron-job.org, αλλάζει και αυτή η λίστα (docs/DECISIONS.md, D07).
 UPDATE_SCHEDULE = ["07:06", "10:00", "11:30", "13:00"]
 
@@ -71,8 +71,10 @@ PLANT_SPECS = {
 # INITIALIZE DATABASE
 # ==========================================
 # Κλειδιά με εγγραφές ανά ημέρα (πηγαίνουν στο αρχείο του μήνα τους) και στατικά κλειδιά (μένουν στο manifest).
-DATED_KEYS = ["isp_generation", "scada_generation", "henex_indices", "daily_surplus", "daily_gas_constraints",
-              "co2_prices", "daily_economics", "daily_constrained_mwh", "scada_quality"]
+DATED_KEYS = ["isp_generation", "scada_generation", "daily_surplus", "daily_gas_constraints",
+              "daily_economics", "daily_constrained_mwh", "scada_quality"]
+# D54: τιμές τρίτων (δείκτες αερίου, τιμή CO2) δεν συλλέγονται ούτε αποθηκεύονται πια· αν ένα παλιό αρχείο τις έχει, παραλείπονται στη φόρτωση.
+LEGACY_DROP_KEYS = ("henex_indices", "co2_prices")
 # Στο manifest (D52): η σελίδα χρειάζεται τη λίστα ημερών και την κατάσταση ΚΑΘΕ ημέρας ήδη στο άνοιγμα, πριν φορτώσει τους μήνες.
 MANIFEST_KEYS = ["thermal_efficiency", "day_status"]
 
@@ -82,6 +84,25 @@ def rec_month(r):
     if not isinstance(d, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
         raise ValueError(f"εγγραφή χωρίς έγκυρη ημερομηνία: {str(r)[:120]}")
     return d[:7]
+
+_HG, _FUEL = "HGSIDA (€/MWh)", "Κόστος Καυσίμου (€)"
+
+def migrate_economics(e):
+    """D54: παλιά μορφή (με τιμή αερίου και € ) -> νέα (μόνο φυσικά μεγέθη). Η θερμική ενέργεια = κόστος καυσίμου ÷ τιμή αερίου, όπως
+    υπολογίστηκε τότε· τα € και η τιμή ΔΕΝ περνούν στο αποτέλεσμα. Μορφή που είναι ήδη νέα επιστρέφεται όπως είναι."""
+    if _HG not in e:
+        return e
+    h = float(e.get(_HG) or 0.0)
+    if h <= 0:
+        raise ValueError(f"παλιά εγγραφή οικονομικών χωρίς τιμή αερίου: {e.get('Ημερομηνία')}")
+    ft = e.get("Fleet Totals") or {}
+    units = [{"Μονάδα": u["Μονάδα"], "Παραγωγή (MWh)": u["Παραγωγή (MWh)"],
+              "Θερμική Ενέργεια (MWh_th)": float(round(u[_FUEL] / h, 2)), "Εκπομπές CO2 (t)": u["Εκπομπές CO2 (t)"]} for u in e.get("Units", [])]
+    return {"Ημερομηνία": e["Ημερομηνία"],
+            "Fleet Totals": {"Συνολική Παραγωγή (MWh)": ft.get("Συνολική Παραγωγή (MWh)"),
+                             "Συνολική Θερμική Ενέργεια (MWh_th)": float(round(ft["Συνολικό Κόστος Καυσίμου (€)"] / h, 2)),
+                             "Συνολικοί Τόνοι CO2 (t)": ft.get("Συνολικοί Τόνοι CO2 (t)")},
+            "Units": units}
 
 def load_db():
     """Ενώνει το manifest και τα αρχεία των μηνών σε ένα λεξικό (το ίδιο σχήμα που είχε το historical.json).
@@ -96,8 +117,11 @@ def load_db():
             with open(f"{MONTHS_DIR}/{m}.json", 'r', encoding='utf-8') as f:
                 part = json.load(f)
             for k, v in part.items():
+                if k in LEGACY_DROP_KEYS:
+                    continue
                 (old_status if k == "day_status" else d.setdefault(k, [])).extend(v)
         d["day_status"] = man["day_status"] if "day_status" in man else old_status
+        d["daily_economics"] = [migrate_economics(e) for e in d.get("daily_economics", [])]
         return d
     if os.path.exists(DATA_FILE):          # μετάβαση: το παλιό ενιαίο αρχείο
         with open(DATA_FILE, 'r', encoding='utf-8') as f:
@@ -109,9 +133,8 @@ def load_db():
 
 db = load_db()
 
-keys = ["isp_generation", "scada_generation", 
-        "henex_indices", "thermal_efficiency", 
-        "daily_surplus", "daily_gas_constraints", "co2_prices", "daily_economics",
+keys = ["isp_generation", "scada_generation", "thermal_efficiency",
+        "daily_surplus", "daily_gas_constraints", "daily_economics",
         "daily_constrained_mwh", "scada_quality"]
 for k in keys:
     if k not in db:
@@ -147,9 +170,9 @@ def note_failure(date_str, step, exc):
 # ==========================================
 # ΛΗΨΕΙΣ ΜΕ ΔΕΥΤΕΡΗ ΠΡΟΣΠΑΘΕΙΑ ΓΙΑ ΠΑΡΟΔΙΚΑ ΣΦΑΛΜΑΤΑ (D43)
 # ==========================================
-# Το backfill του Απριλίου 2026 έχασε 4 ημέρες από 30 (μία κοπή σύνδεσης του ΑΔΜΗΕ, τρία timeout του HEnEx) που διορθώθηκαν με νέο run. Τώρα κάθε λήψη
-# ξαναδοκιμάζεται έως 3 φορές για ΠΑΡΟΔΙΚΑ σφάλματα (κοπή σύνδεσης, timeout, HTTP 5xx / 429). ΔΕΝ ξαναδοκιμάζεται το 404 (το HEnEx απαντά σωστά 404 για
-# τις εκδόσεις v02/v03 που δεν υπάρχουν) ούτε άλλο 4xx. Η κλήση τιμής CO2 δεν περνά από εδώ (το δωρεάν πλάνο έχει όριο κλήσεων).
+# Το backfill του Απριλίου 2026 έχασε 4 ημέρες από 30 (μία κοπή σύνδεσης και τρία timeout) που διορθώθηκαν με νέο run. Τώρα κάθε λήψη
+# ξαναδοκιμάζεται έως 3 φορές για ΠΑΡΟΔΙΚΑ σφάλματα (κοπή σύνδεσης, timeout, HTTP 5xx / 429). ΔΕΝ ξαναδοκιμάζεται το 404 (αρχείο που δεν έχει δημοσιευτεί: σωστή απάντηση 404 για
+# τις εκδόσεις που δεν υπάρχουν) ούτε άλλο 4xx.
 RETRY_ATTEMPTS = 3
 RETRY_PAUSES = (2, 5)        # δευτερόλεπτα πριν από τη 2η και την 3η προσπάθεια
 
@@ -198,7 +221,7 @@ def fetch_excel(url):
     return None
 
 # ==========================================
-# PROCESSORS (ADMIE & HENEX & CO2)
+# PROCESSORS (ADMIE)
 # ==========================================
 def hours_in_day(date_str):
     """Πόσες ώρες έχει η συγκεκριμένη ημερολογιακή μέρα στην Ελλάδα: 24, ή 25 (τέλος Οκτωβρίου), ή 23 (τέλος Μαρτίου).
@@ -526,173 +549,20 @@ def process_isp(date_str):
         print(f"Error parsing ISP for {date_str}: {e}")
         raise
 
-def process_henex(date_str):
-    if any(d.get("Ημερομηνία") == date_str for d in db["henex_indices"]): return
-    date_for_url = date_str.replace("-", "")
-    for v in range(1, 4):
-        url = f"https://www.enexgroup.gr/documents/20126/997118/{date_for_url}_NGAS_DOL_EN_v{v:02d}.xlsx"
-        try:
-            resp = http_get(url, headers=HEADERS, timeout=10)
-            if resp.status_code == 200:
-                df = pd.read_excel(io.BytesIO(resp.content), sheet_name=0, header=None)
-                header_mask = df.apply(lambda r: r.astype(str).str.contains("Contract", case=False).any(), axis=1)
-                if not header_mask.any(): continue
-                header_idx = df[header_mask].index[0]
-                df.columns = df.iloc[header_idx]
-                df = df.iloc[header_idx+1:]
-                hgsida = hgsiwd = hgmbi = hgmsi = 0.0
-                found_da = False
-                for _, row in df.iterrows():
-                    contract = str(row.get("Contract", "")).strip()
-                    if contract == "DA":
-                        hgsida = pd.to_numeric(str(row.get("HGSIDA", 0)).replace(',', '.'), errors='coerce')
-                        if pd.notna(hgsida) and hgsida > 0:
-                            found_da = True
-                    elif contract == "WD":
-                        hgsiwd = pd.to_numeric(str(row.get("HGSIWD", 0)).replace(',', '.'), errors='coerce')
-                        hgmbi = pd.to_numeric(str(row.get("HGMBI", 0)).replace(',', '.'), errors='coerce')
-                        hgmsi = pd.to_numeric(str(row.get("HGMSI", 0)).replace(',', '.'), errors='coerce')
-                # ΔΙΟΡΘΩΣΗ: το ΗΕνΕξ δημοσιεύει μερικές φορές πρώτα ένα "άδειο" αρχείο (μόνο headers,
-                # καμία γραμμή DA) πριν συμπληρωθούν τα πραγματικά δεδομένα -- πριν, αυτό γραφόταν σαν
-                # επιτυχία με HGSIDA=0.0 και η συνάρτηση δεν ξαναδοκίμαζε τις επόμενες εκδόσεις (v02/v03).
-                # Τώρα: δεχόμαστε την εγγραφή ΜΟΝΟ αν βρέθηκε πραγματική γραμμή DA με τιμή > 0.
-                if found_da:
-                    db["henex_indices"].append({
-                        "Ημερομηνία": date_str,
-                        "HGSIDA (€/MWh)": float(hgsida),
-                        "HGSIWD (€/MWh)": None if pd.isna(hgsiwd) else float(hgsiwd),     # D46 (K38): ό,τι λείπει γράφεται null, ΠΟΤΕ 0.0
-                        "HGMBI (€/MWh)": None if pd.isna(hgmbi) else float(hgmbi),
-                        "HGMSI (€/MWh)": None if pd.isna(hgmsi) else float(hgmsi)
-                    })
-                    break
-                # αλλιώς: συνεχίζουμε στην επόμενη έκδοση (v02/v03) αντί να κάνουμε break σε κενό αρχείο
-        except Exception as e:
-            print(f"  [{date_str}] ⚠ HEnEx v{v:02d}: {type(e).__name__}: {e}")
-
-def process_co2(date_str):
-    # Δεν κάνει πλέον κλήση API εδώ (βλ. fetch_latest_co2_price). Μόνο εκκαθαρίζει τυχόν
-    # ορφανή εγγραφή None, ώστε το process_economics να πέσει καθαρά στο fallback 85.00/estimated.
-    for c in db["co2_prices"]:
-        if c.get("Ημερομηνία") == date_str and c.get("CO2_Price (€/t)") is not None:
-            return
-    db["co2_prices"] = [d for d in db["co2_prices"] if d.get("Ημερομηνία") != date_str]
-
-# ==========================================
-# ΤΙΜΗ CO2: ΣΤΡΟΓΓΥΛΟΠΟΙΗΣΗ ΣΤΟ 0,5 €/t ΣΤΗΝ ΠΗΓΗ (D38)
-# ==========================================
-# Η τιμή που δίνει το OilPriceAPI (EU_CARBON_EUR) είναι ενδεικτική τιμή spot από market makers (συγκεντρωτική του Investing.com), όχι το επίσημο
-# κλείσιμο του ICE, και το OilPriceAPI δεν έχει δικαιώματα να την παραχωρήσει (K33). Αποθηκεύεται ΜΟΝΟ στρογγυλοποιημένη στα 0,5 €/t («προς τα πάνω στα
-# μισά»: 89,25 -> 89,50) και χρησιμοποιείται ως ΕΚΤΙΜΗΣΗ του ιδιοκτήτη. Η ακριβής τιμή δεν γράφεται ποτέ στο repo ούτε στα logs.
-CO2_ROUND_STEP = 0.5
-
-def round_co2_price(x):
-    return math.floor(float(x) / CO2_ROUND_STEP + 0.5) * CO2_ROUND_STEP
-
-def round_existing_co2_prices():
-    """Στρογγυλοποιεί στο 0,5 €/t τις ήδη αποθηκευμένες τιμές (εφάπαξ, ιδεμποτέντ)· επιστρέφει πόσες άλλαξαν."""
-    n = 0
-    for c in db["co2_prices"]:
-        p = c.get("CO2_Price (€/t)")
-        if p is not None and abs(round_co2_price(p) - p) > 1e-9:
-            c["CO2_Price (€/t)"] = round_co2_price(p)
-            n += 1
-    return n
-
-def fetch_latest_co2_price(today_str):
-    """Καλείται ΜΙΑ φορά ανά εκτέλεση, ΜΟΝΟ από το καθημερινό cron (ποτέ σε manual backfill).
-    Χρησιμοποιεί το ΤΕΚΜΗΡΙΩΜΕΝΟ /v1/prices/latest (1 request), όχι το /v1/prices?by_date που
-    δεν τεκμηριώνεται επίσημα και προκαλούσε μετατόπιση ημερομηνίας. Το /latest δεν δέχεται
-    ημερομηνία -- η τιμή που επιστρέφει ανατίθεται στη ΣΗΜΕΡΙΝΗ μέρα ως γνωστή απλοποίηση
-    (ίδιας λογικής με το "Pending SCADA"): μπορεί να αντανακλά το πιο πρόσφατο κλείσιμο αν η
-    αγορά δεν έχει κλείσει ακόμα σήμερα."""
-    for c in db["co2_prices"]:
-        if c.get("Ημερομηνία") == today_str and c.get("CO2_Price (€/t)") is not None:
-            print(f"  [{today_str}] CO2 Price already exists. Skipping API call.")
-            return
-
-    db["co2_prices"] = [d for d in db["co2_prices"] if d.get("Ημερομηνία") != today_str]
-
-    # ΣΑΒΒΑΤΟΚΥΡΙΑΚΟ: η αγορά EUA είναι κλειστή, δεν έχει νόημα να ζητήσουμε API (γλιτώνουμε calls).
-    # Κουβαλάμε την τελευταία ΠΡΑΓΜΑΤΙΚΗ τιμή (Estimated:false) -- ΠΟΤΕ μια ήδη-εκτιμημένη τιμή,
-    # για να μη "χτίζεται" σφάλμα πάνω σε σφάλμα -- σημειωμένη ως estimated.
-    if datetime.strptime(today_str, "%Y-%m-%d").weekday() >= 5:
-        last_real = sorted(
-            [c for c in db["co2_prices"] if c.get("Ημερομηνία") < today_str
-             and c.get("CO2_Price (€/t)") is not None and c.get("Estimated") is False],
-            key=lambda c: c["Ημερομηνία"]
-        )
-        if last_real:
-            src = last_real[-1]
-            db["co2_prices"].append({"Ημερομηνία": today_str, "CO2_Price (€/t)": src["CO2_Price (€/t)"], "Estimated": True})
-            print(f"  [{today_str}] Σαββατοκύριακο -- κρατάμε την τιμή της {src['Ημερομηνία']} ({src['CO2_Price (€/t)']}) ως estimated. Καμία κλήση API.")
-        else:
-            db["co2_prices"].append({"Ημερομηνία": today_str, "CO2_Price (€/t)": None})
-            print(f"  [{today_str}] Σαββατοκύριακο, καμία προηγούμενη πραγματική τιμή για forward-fill.")
-        return
-
-    api_key = os.environ.get('OILPRICE_API_KEY')
-    if not api_key: return
-
-    url = "https://api.oilpriceapi.com/v1/prices/latest"
-    headers = {"Authorization": f"Token {api_key}", "Content-Type": "application/json"}
-    params = {"by_code": "EU_CARBON_EUR"}
-
-    try:
-        resp = requests.get(url, headers=headers, params=params, timeout=10)
-        if resp.status_code == 200:
-            data = resp.json()
-            price = data.get("data", {}).get("price") if data.get("status") == "success" else None
-            if price is not None:
-                price_r = round_co2_price(price)   # D38: στρογγυλοποίηση ΠΡΙΝ από οποιαδήποτε εγγραφή ή εκτύπωση
-                db["co2_prices"].append({"Ημερομηνία": today_str, "CO2_Price (€/t)": price_r, "Estimated": False})
-                print(f"  [{today_str}] Fetched latest CO2 price from API (rounded to {CO2_ROUND_STEP}): {price_r}")
-            else:
-                db["co2_prices"].append({"Ημερομηνία": today_str, "CO2_Price (€/t)": None})
-        else:
-            db["co2_prices"].append({"Ημερομηνία": today_str, "CO2_Price (€/t)": None})
-    except Exception as e:
-        # ΔΙΟΡΘΩΣΗ: πριν, ένα exception εδώ άφηνε τη μέρα ΧΩΡΙΣ ΚΑΜΙΑ εγγραφή -- η μέρα "χανόταν"
-        # σιωπηλά, χωρίς καν το ρητό None που θα την έδειχνε ως δοκιμασμένη-αλλά-αποτυχημένη.
-        db["co2_prices"].append({"Ημερομηνία": today_str, "CO2_Price (€/t)": None})
-        print(f"  [{today_str}] CO2 API error: {e}")
-
-
 # ==========================================
 # PROCESSOR (ADVANCED ECONOMICS ENGINE)
 # ==========================================
 def process_economics(date_str):
+    """Ημερήσια φυσικά μεγέθη ανά μονάδα και για τον στόλο, από το ωριαίο SCADA: παραγωγή, θερμική ενέργεια αερίου και εκπομπές CO2.
+    D54: δεν χρησιμοποιείται καμία τιμή (ούτε αερίου ούτε CO2)· η απόδοση = παραγωγή ÷ θερμική ενέργεια."""
     db["daily_economics"] = [d for d in db["daily_economics"] if d.get("Ημερομηνία") != date_str]
-
-    # Το ΗΕνΕξ δημοσιεύει το HGSIDA αργότερα μέσα στη μέρα (το πρωινό run στις 07:00 συνήθως
-    # προλαβαίνει πριν βγει) -- αν δεν υπάρχει ΑΚΟΜΑ γνήσια εγγραφή, δεν γράφουμε economics
-    # καθόλου για σήμερα, αντί να προχωράμε με fallback 50.0 και να παράγουμε μισό-σωστή
-    # εγγραφή κόστους. Το dashboard ήδη δείχνει σωστά "δεν υπάρχουν ακόμα δεδομένα" όταν λείπει
-    # η εγγραφή -- το μεσημεριανό run θα τη γράψει πλήρη μόλις βγει το ΗΕνΕξ.
-    henex_entry = next((h for h in db["henex_indices"] if h.get("Ημερομηνία") == date_str), None)
-    hgsida_val = henex_entry.get("HGSIDA (€/MWh)", 0.0) if henex_entry else 0.0
-    # Δίχτυ ασφαλείας: ΟΥΤΕ το HGSIDA μπορεί γνήσια να είναι 0 (ποτέ δεν συμβαίνει στην πράξη) --
-    # αν η εγγραφή λείπει Η ΕΧΕΙ 0, θεωρούμε ότι το ΗΕνΕξ δεν έχει δημοσιεύσει ακόμα.
-    if henex_entry is None or hgsida_val <= 0:
-        print(f"  [{date_str}] HGSIDA δεν έχει δημοσιευτεί ακόμα -- economics αναβάλλονται για το επόμενο run.")
-        return
-
-    co2_val = 85.0  # fallback
-    co2_estimated = True
-    for c in db["co2_prices"]:
-        if c.get("Ημερομηνία") == date_str:
-            p = c.get("CO2_Price (€/t)")
-            if p is not None:
-                co2_val = p
-                co2_estimated = bool(c.get("Estimated", False))
-            break
 
     hourly_records = [r for r in hourly if r.get("Ημερομηνία") == date_str]
     if not hourly_records: return
 
     units_summary = []
     fleet_total_mwh = 0.0
-    fleet_total_fuel_cost = 0.0
-    fleet_total_co2_cost = 0.0
+    fleet_total_th = 0.0
     fleet_total_tons = 0.0
 
     for rec in hourly_records:
@@ -700,7 +570,7 @@ def process_economics(date_str):
         if unit_name == "TOTAL GAS UNITS": continue
 
         specs = PLANT_SPECS.get(unit_name, {"p_min": 150, "p_max": 500, "eff_min": 0.43, "eff_max": 0.57, "co2_min": 0.44, "co2_max": 0.37})
-        
+
         p_min = specs["p_min"]
         p_max = specs["p_max"]
         eff_min = specs["eff_min"]
@@ -709,8 +579,7 @@ def process_economics(date_str):
         co2_max = specs["co2_max"]
 
         unit_mwh = 0.0
-        unit_fuel_cost = 0.0
-        unit_co2_cost = 0.0
+        unit_th = 0.0
         unit_tons = 0.0
 
         # όλες οι ώρες που έχει η εγγραφή (23, 24 ή 25 σε μέρες αλλαγής ώρας)
@@ -726,52 +595,30 @@ def process_economics(date_str):
             eff_hour = eff_min + factor * (eff_max - eff_min)
             co2_hour = co2_min - factor * (co2_min - co2_max)
 
-            fuel_cost_hour = p_hour * (hgsida_val / eff_hour)
-            tons_hour = p_hour * co2_hour
-            co2_cost_hour = tons_hour * co2_val
-
-            unit_fuel_cost += fuel_cost_hour
-            unit_co2_cost += co2_cost_hour
-            unit_tons += tons_hour
+            unit_th += p_hour / eff_hour
+            unit_tons += p_hour * co2_hour
 
         if unit_mwh > 0:
-            total_unit_cost = unit_fuel_cost + unit_co2_cost
-            srmc = total_unit_cost / unit_mwh if unit_mwh > 0 else 0.0
-
             units_summary.append({
                 "Μονάδα": unit_name,
                 "Παραγωγή (MWh)": float(round(unit_mwh, 2)),
-                "Κόστος Καυσίμου (€)": float(round(unit_fuel_cost, 2)),
-                "Κόστος CO2 (€)": float(round(unit_co2_cost, 2)),
-                "Συνολικό Κόστος (€)": float(round(total_unit_cost, 2)),
-                "SRMC Μέσος Όρος (€/MWh)": float(round(srmc, 2)),
+                "Θερμική Ενέργεια (MWh_th)": float(round(unit_th, 2)),
                 "Εκπομπές CO2 (t)": float(round(unit_tons, 2))
             })
-
             fleet_total_mwh += unit_mwh
-            fleet_total_fuel_cost += unit_fuel_cost
-            fleet_total_co2_cost += unit_co2_cost
+            fleet_total_th += unit_th
             fleet_total_tons += unit_tons
-
-    fleet_total_cost = fleet_total_fuel_cost + fleet_total_co2_cost
-    fleet_srmc = fleet_total_cost / fleet_total_mwh if fleet_total_mwh > 0 else 0.0
 
     db["daily_economics"].append({
         "Ημερομηνία": date_str,
-        "HGSIDA (€/MWh)": float(round(hgsida_val, 2)),
-        "CO2 Price (€/t)": float(round(co2_val, 2)),
-        "CO2 Price Estimated": co2_estimated,
         "Fleet Totals": {
             "Συνολική Παραγωγή (MWh)": float(round(fleet_total_mwh, 2)),
-            "Συνολικό Κόστος Καυσίμου (€)": float(round(fleet_total_fuel_cost, 2)),
-            "Συνολικό Κόστος CO2 (€)": float(round(fleet_total_co2_cost, 2)),
-            "Συνολικό Κόστος Στόλου (€)": float(round(fleet_total_cost, 2)),
-            "Μέσο SRMC Στόλου (€/MWh)": float(round(fleet_srmc, 2)),
+            "Συνολική Θερμική Ενέργεια (MWh_th)": float(round(fleet_total_th, 2)),
             "Συνολικοί Τόνοι CO2 (t)": float(round(fleet_total_tons, 2))
         },
         "Units": units_summary
     })
-    print(f"  [{date_str}] Economics calculated successfully.")
+    print(f"  [{date_str}] Fleet figures calculated successfully.")
 
 # ==========================================
 # MAIN EXECUTION
@@ -946,7 +793,7 @@ def recompute_constrained():
     print(f"  Constrained MWh: {len(rows)} γραμμές, {len({r['Date'] for r in rows})} ημέρες, σύνολο {sum(r['MWh'] for r in rows):,.1f} MWh (ξαναϋπολογίστηκαν οι {len(dates_with_hourly)} ημέρες με ωριαίο SCADA)")
 
 # ==========================================
-# ΑΝΑΣΚΟΠΗΣΗ ΗΜΕΡΑΣ (D36): δικά μας παράγωγα -- ΚΑΜΙΑ τιμή τρίτου (ούτε HGSIDA ούτε CO2) δεν μπαίνει στο data/review.json (K33, K34).
+# ΑΝΑΣΚΟΠΗΣΗ ΗΜΕΡΑΣ (D36): δικά μας παράγωγα σε φυσικά μεγέθη (MWh, MWh_th, t)· καμία τιμή και κανένα € δεν μπαίνει στο data/review.json (D54).
 # Υπολογίζονται σε ΚΑΘΕ run από τα ήδη αποθηκευμένα δεδομένα· το ωριαίο SCADA χρειάζεται μόνο για την επίδραση των περιορισμών (οι ημέρες που
 # δεν το έχουν πια κρατούν ό,τι είχε υπολογιστεί όταν το είχαν, όπως στο D30).
 # ==========================================
@@ -964,39 +811,31 @@ def unit_efficiency(unit_name, p):
     return sp["eff_min"] + f * (sp["eff_max"] - sp["eff_min"])
 
 def _day_agg(e):
-    """Από μια ημέρα οικονομικών: παραγωγή q, κόστος καυσίμου G, κόστος CO2 C, τόνοι t και θερμική ενέργεια καυσίμου th = G / τιμή αερίου."""
+    """Από μια ημέρα: παραγωγή q (MWh), θερμική ενέργεια αερίου th (MWh_th) και τόνοι CO2 t."""
     t = e.get("Fleet Totals") or {}
-    h = e.get("HGSIDA (€/MWh)") or 0.0
-    G = t.get("Συνολικό Κόστος Καυσίμου (€)") or 0.0
-    return {"q": t.get("Συνολική Παραγωγή (MWh)") or 0.0, "G": G, "C": t.get("Συνολικό Κόστος CO2 (€)") or 0.0,
-            "t": t.get("Συνολικοί Τόνοι CO2 (t)") or 0.0, "th": (G / h) if h > 0 else 0.0}
+    return {"q": t.get("Συνολική Παραγωγή (MWh)") or 0.0, "th": t.get("Συνολική Θερμική Ενέργεια (MWh_th)") or 0.0,
+            "t": t.get("Συνολικοί Τόνοι CO2 (t)") or 0.0}
 
 def _mean_agg(items):
-    return {k: sum(x[k] for x in items) / len(items) for k in ("q", "G", "C", "t", "th")}
+    return {k: sum(x[k] for x in items) / len(items) for k in ("q", "th", "t")}
 
-def cost_decomposition(a, b):
-    """Ακριβής διάσπαση (LMDI, χωρίς υπόλοιπο) της μεταβολής του κόστους στόλου από την κατάσταση a στην b σε: όγκο παραγωγής, τιμή αερίου,
-    τιμή CO2 και απόδοση/μείγμα μονάδων. Κόστος = G + C, G = q·(G/th)·(th/q), C = q·(C/t)·(t/q). Επιστρέφει ακέραια € ή None αν δεν ορίζεται.
-    Τα στρογγυλεμένα στοιχεία αθροίζουν ΑΚΡΙΒΩΣ στο σύνολο (το υπόλοιπο της στρογγύλευσης, το πολύ 2 €, πάει στο μεγαλύτερο)."""
+def gas_decomposition(a, b):
+    """Ακριβής διάσπαση (LMDI, χωρίς υπόλοιπο) της μεταβολής της κατανάλωσης αερίου (θερμική ενέργεια) από την κατάσταση a στην b σε:
+    όγκο παραγωγής («vol») και απόδοση/μείγμα μονάδων («mix»). th = q · (th/q). Επιστρέφει ακέραιες MWh_th ή None αν δεν ορίζεται.
+    Τα στρογγυλεμένα στοιχεία αθροίζουν ΑΚΡΙΒΩΣ στο σύνολο (το υπόλοιπο της στρογγύλευσης πάει στο μεγαλύτερο)."""
     for x in (a, b):
-        if not (x["q"] > 0 and x["th"] > 0 and x["G"] > 0 and x["t"] > 0 and x["C"] > 0):
+        if not (x["q"] > 0 and x["th"] > 0):
             return None
     def L(x, y):
         return (y - x) / math.log(y / x) if abs(y - x) > 1e-9 * max(abs(x), abs(y)) else x
-    lg, lc = L(a["G"], b["G"]), L(a["C"], b["C"])
-    lr = lambda x, y: math.log(y / x)
-    parts = {
-        "vol": (lg + lc) * lr(a["q"], b["q"]),
-        "gas": lg * lr(a["G"] / a["th"], b["G"] / b["th"]),
-        "co2": lc * lr(a["C"] / a["t"], b["C"] / b["t"]),
-        "mix": lg * lr(a["th"] / a["q"], b["th"] / b["q"]) + lc * lr(a["t"] / a["q"], b["t"] / b["q"]),
-    }
-    total = (b["G"] + b["C"]) - (a["G"] + a["C"])
+    lt = L(a["th"], b["th"])
+    parts = {"vol": lt * math.log(b["q"] / a["q"]), "mix": lt * math.log((b["th"] / b["q"]) / (a["th"] / a["q"]))}
+    total = b["th"] - a["th"]
     if abs(sum(parts.values()) - total) > 1e-6 * max(1.0, abs(total)):
         return None
     out = {k: int(round(v)) for k, v in parts.items()}
     out["total"] = int(round(total))
-    residual = out["total"] - (out["vol"] + out["gas"] + out["co2"] + out["mix"])
+    residual = out["total"] - (out["vol"] + out["mix"])
     if residual:
         out[max(parts, key=lambda k: abs(parts[k]))] += residual
     return out
@@ -1039,7 +878,7 @@ def _unit_status(scada_rows):
                 run, run_start = 0, None
     return out, sorted(events, key=lambda e: (e["d"], e["u"]))
 
-def _constraint_detail(date_str, hgsida):
+def _constraint_detail(date_str):
     """Επίδραση των περιορισμών ανά μονάδα για μια ημέρα που ΕΧΕΙ ωριαίο SCADA: MWh και ώρες μέσα στον περιορισμό, ακατέργαστα αθροίσματα φορτίου
     και θερμικής ενέργειας (μοντελοποιημένη απόδοση) μέσα έναντι έξω από τις ώρες του (μόνο ώρες με παραγωγή), και το επιπλέον αέριο που
     κοστίζει η χαμηλότερη απόδοση μέσα. Από τα αθροίσματα βγαίνει ακριβής ο μήνας."""
@@ -1074,9 +913,8 @@ def _constraint_detail(date_str, hgsida):
         if pin > 0 and thout > 0 and pout > 0:
             extra = thin - pin / (pout / thout)
             row["xth"] = round(extra, 1)
-            row["xeur"] = round(extra * hgsida) if hgsida else None
         else:
-            row["xth"] = row["xeur"] = None
+            row["xth"] = None
         rows.append(row)
     return rows
 
@@ -1091,13 +929,12 @@ def _month_constraints(day_rows):
                 a[k] += r.get(k) or 0.0
             if r.get("xth") is not None:
                 a["xth"] += r["xth"]
-                a["xeur"] += r.get("xeur") or 0.0
     res = []
     for u, a in sorted(acc.items(), key=lambda kv: -kv[1]["mwh"]):
         res.append({"u": u, "days": int(a["days"]), "h": int(a["h"]), "mwh": round(a["mwh"], 3), "share": round(a["mwh"] / a["tot"] * 100, 4) if a["tot"] else None,
                     "li": round(a["pin"] / a["nin"], 4) if a["nin"] else None, "lo": round(a["pout"] / a["nout"], 4) if a["nout"] else None,
                     "ei": round(a["pin"] / a["thin"] * 100, 4) if a["thin"] else None, "eo": round(a["pout"] / a["thout"] * 100, 4) if a["thout"] else None,
-                    "xth": round(a["xth"], 3), "xeur": round(a["xeur"], 2)})
+                    "xth": round(a["xth"], 3)})
     return res
 
 def load_review():
@@ -1124,19 +961,19 @@ def build_review(prev=None):
         if d in E:
             pd_ = _prev_day(d)
             if pd_ in E:
-                entry["vs_prev"] = cost_decomposition(agg[pd_], agg[d])
+                entry["vs_prev"] = gas_decomposition(agg[pd_], agg[d])
             base = [agg[x] for x in (_prev_day(d, k) for k in range(1, BASELINE_DAYS + 1)) if x in agg]
             if len(base) >= BASELINE_MIN_DAYS:
-                entry["vs_7d"] = cost_decomposition(_mean_agg(base), agg[d])
+                entry["vs_7d"] = gas_decomposition(_mean_agg(base), agg[d])
                 entry["n7"] = len(base)
         if out_by_day.get(d):
             entry["out"] = out_by_day[d]
         if d in dates_with_hourly:                                   # η ημέρα έχει ωριαίο SCADA: υπολογίζεται εκ νέου (και αν δεν έχει περιορισμούς)
-            rows = _constraint_detail(d, E[d]["HGSIDA (€/MWh)"] if d in E else None)
+            rows = _constraint_detail(d)
             if rows:
                 entry["cons"] = rows
         elif prev["days"].get(d, {}).get("cons"):                    # αλλιώς κρατιέται ό,τι υπολογίστηκε όταν το είχε (D30)
-            entry["cons"] = prev["days"][d]["cons"]
+            entry["cons"] = [{k: v for k, v in r.items() if k != "xeur"} for r in prev["days"][d]["cons"]]   # D54: ένα παλιό αρχείο μπορεί να έχει «xeur»· δεν περνά
         if entry:
             days[d] = entry
     months = {}
@@ -1144,13 +981,13 @@ def build_review(prev=None):
         dm = [d for d in sorted(E) if d[:7] == m]
         mean = _mean_agg([agg[d] for d in dm])
         # D40: τα μηνιαία μεγέθη αποθηκεύονται με πολλά δεκαδικά· η σελίδα στρογγυλεύει ΜΙΑ φορά, για εμφάνιση (αλλιώς διπλή στρογγύλευση: 20.295,47 -> 20.295,5 -> 20.296)
-        mo = {"n": len(dm), "mwh_d": round(mean["q"], 4), "th_d": round(mean["th"], 4), "cost_d": round(mean["G"] + mean["C"], 2), "tons_d": round(mean["t"], 4),
+        mo = {"n": len(dm), "mwh_d": round(mean["q"], 4), "th_d": round(mean["th"], 4), "tons_d": round(mean["t"], 4),
               "eff": round(sum(agg[d]["q"] for d in dm) / sum(agg[d]["th"] for d in dm) * 100, 4) if sum(agg[d]["th"] for d in dm) else None}
         y, mm = int(m[:4]), int(m[5:])
         pm = f"{y - 1}-12" if mm == 1 else f"{y}-{mm - 1:02d}"
         dp = [d for d in sorted(E) if d[:7] == pm]
         if dp:
-            mo["vs_prev"] = cost_decomposition(_mean_agg([agg[d] for d in dp]), mean)
+            mo["vs_prev"] = gas_decomposition(_mean_agg([agg[d] for d in dp]), mean)
         crows = [days[d]["cons"] for d in sorted(days) if d[:7] == m and days[d].get("cons")]
         if crows:
             mo["cons"] = _month_constraints(crows)
@@ -1163,8 +1000,7 @@ def build_review(prev=None):
 # Πριν, η σελίδα υπολόγιζε μόνη της αν μια ημέρα είναι πλήρης και ποιο δεδομένο λείπει (pill και μηνύματα των tabs Οικονομικά και Ανασκόπηση),
 # με ΔΥΟ διαφορετικές «ημέρες αναφοράς» (το pill την τελευταία ημέρα του επιλογέα, το μήνυμα την τελευταία ημέρα με οικονομικά).
 # Τώρα το Python γράφει στο κλειδί «day_status» ένα στοιχείο ανά ημέρα και η σελίδα το εμφανίζει όπως είναι. Επαναϋπολογίζεται σε ΚΑΘΕ run
-# για όλες τις ημέρες (άρα μια ημέρα που περίμενε το HGSIDA γίνεται «complete» μόνη της μόλις γραφτούν τα οικονομικά της).
-STATUS_RECENT_DAYS = 2        # μια ημέρα χωρίς οικονομικά μέσα στις 2 ημέρες πριν από την τελευταία ημέρα δεδομένων = «αναμονή HGSIDA»· παλαιότερη = «χωρίς οικονομικά»
+# για όλες τις ημέρες (άρα μια ημέρα γίνεται «complete» μόνη της μόλις γραφτούν τα στοιχεία της).
 
 def build_day_status(database=None):
     database = db if database is None else database
@@ -1178,15 +1014,12 @@ def build_day_status(database=None):
         if name == "TOTAL GAS UNITS" or "Σύνολο" in name: tot[d] = tot.get(d, 0.0) + _f(r.get("Παραγωγή SCADA (MWh)"))
         elif name != "NAN": units[d] = units.get(d, 0.0) + _f(r.get("Παραγωγή SCADA (MWh)"))
     dates = sorted({r.get("Ημερομηνία") for k in ("isp_generation", "scada_generation") for r in database.get(k, []) if r.get("Ημερομηνία")})
-    hg = {h.get("Ημερομηνία") for h in database.get("henex_indices", []) if _f(h.get("HGSIDA (€/MWh)")) > 0}
     eco = {e.get("Ημερομηνία") for e in database.get("daily_economics", []) if e.get("Units")}
-    last = datetime.strptime(dates[-1], "%Y-%m-%d") if dates else None
     out = []
     for d in dates:
         scada_ok = (tot.get(d, 0.0) if tot.get(d, 0.0) > 0 else units.get(d, 0.0)) > 0
-        recent = (last - datetime.strptime(d, "%Y-%m-%d")).days <= STATUS_RECENT_DAYS
-        state = "pending_scada" if not scada_ok else ("complete" if d in eco else ("waiting_hgsida" if recent else "no_economics"))
-        out.append({"Ημερομηνία": d, "scada_complete": bool(scada_ok), "hgsida": d in hg, "economics": d in eco, "state": state})
+        state = "pending_scada" if not scada_ok else ("complete" if d in eco else "no_economics")
+        out.append({"Ημερομηνία": d, "scada_complete": bool(scada_ok), "economics": d in eco, "state": state})
     return out
 
 def refresh_day_status():
@@ -1242,7 +1075,6 @@ def wipe_date(target_date_str):
     db["daily_gas_constraints"] = [d for d in db["daily_gas_constraints"] if d.get("Date") != target_date_str]
     db["scada_quality"] = [d for d in db["scada_quality"] if d.get("Ημερομηνία") != target_date_str]
     hourly[:] = [d for d in hourly if d.get("Ημερομηνία") != target_date_str]
-    # ΔΕΝ διαγράφουμε henex και co2, γιατί αυτά είναι σωστά και γλιτώνουμε API calls!
 
 if __name__ == "__main__":
     today = datetime.now(TZ)
@@ -1264,11 +1096,6 @@ if __name__ == "__main__":
         _n = len(db.pop("ttf_prices"))
         print(f"Cleanup: αφαιρέθηκε το ttf_prices ({_n} εγγραφές) -- η τιμή TTF δεν συλλέγεται πια (D35).")
 
-    # D38: οι τιμές CO2 που είχαν γραφτεί ακριβείς στρογγυλοποιούνται στο 0,5 €/t (εφάπαξ· ασφαλές για δεύτερο run). Τα οικονομικά των ημερών πριν από τις
-    # τελευταίες 10 ξαναϋπολογίζονται με ένα backfill (δες docs/ROADMAP.md).
-    _rounded = round_existing_co2_prices()
-    if _rounded:
-        print(f"Cleanup: {_rounded} τιμές CO2 στρογγυλοποιήθηκαν στο {CO2_ROUND_STEP} €/t (D38) -- τα οικονομικά των παλαιότερων ημερών ξαναϋπολογίζονται με backfill.")
     # Εκκαθάριση: ό,τι δεν είναι μονάδα Φ.Α. (π.χ. η γραμμή AGRAS = υδροηλεκτρικό) φεύγει από τα constraints.
     _before = len(db["daily_gas_constraints"])
     db["daily_gas_constraints"] = [d for d in db["daily_gas_constraints"] if is_gas_constraint_unit(d.get("Gas Factory"))]
@@ -1291,7 +1118,6 @@ if __name__ == "__main__":
         print("Standard daily cron triggered. Checking last 10 days.")
         for i in range(10, -1, -1):
             date_list.append(today - timedelta(days=i))
-        fetch_latest_co2_price(today.strftime("%Y-%m-%d"))  # 1 κλήση/run, ΜΟΝΟ στο cron, ποτέ σε backfill
             
     for target_date in date_list:
         date_str = target_date.strftime("%Y-%m-%d")
@@ -1304,8 +1130,8 @@ if __name__ == "__main__":
         # 2. ΕΠΑΝΥΠΟΛΟΓΙΣΜΟΣ ΟΛΩΝ (Τώρα πια σε "καθαρό καμβά"). Κάθε βήμα μόνο του: ένα σφάλμα δεν σταματά τα υπόλοιπα ούτε τις άλλες ημέρες.
         # Αμέσως μετά από κάθε βήμα, αν απέτυχε ή δεν έδωσε τίποτα (σφάλμα, προσωρινή αποτυχία λήψης, αρχείο που δεν δημοσιεύτηκε),
         # επανέρχονται τα προηγούμενα σωστά δεδομένα του, ώστε και τα επόμενα βήματα (π.χ. τα οικονομικά) να δουλεύουν με αυτά.
-        for name, fn, group in (("scada", process_scada, "scada"), ("isp", process_isp, "isp"), ("henex", process_henex, None),
-                                ("co2", process_co2, None), ("economics", process_economics, "economics")):
+        for name, fn, group in (("scada", process_scada, "scada"), ("isp", process_isp, "isp"),
+                                ("economics", process_economics, "economics")):
             failed = False
             try:
                 fn(date_str)

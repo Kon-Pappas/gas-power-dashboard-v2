@@ -18,8 +18,7 @@ let reviewData = null, reviewState = 'idle', reviewBase = 'prev', reviewShowAll 
 // Ένα χρώμα ανά οντότητα, ίδιο σε όλα τα tabs. Κανένα δεν είναι το accent (μπλε, D11) και το πράσινο μένει μόνο για
 // «πλήρες / θετικό / ✓». Για να αλλάξει ένα χρώμα, αλλάζει ΕΔΩ και πουθενά αλλού.
 const DATA_COLORS = {
-    hgsida: '#d946ef',        // τιμή αερίου HGSIDA (KPI, γραμμή)
-    srmc: '#fbbf24',          // SRMC στόλου (ίδιο με τις κλάσεις text-amber-400 των πινάκων και KPI)
+    generation: '#fb923c',    // παραγωγή στόλου αερίου (γραμμή, KPI)
     efficiency: '#e2e8f0',    // απόδοση στόλου: ουδέτερο, είναι σκέτο μέγεθος (ίδιο με text-slate-200)
     surplus: '#cbd5e1',       // residual surplus του ISP: ουδέτερο, είναι σκέτο μέγεθος
     constraints: '#f43f5e'    // παραγωγή constraint-driven
@@ -33,7 +32,7 @@ const CLASS_STYLE = {
 };
 // Τα KPI που παίρνουν το χρώμα της οντότητάς τους από το DATA_COLORS (καλείται στην εκκίνηση)
 function applyDataColors() {
-    [['kpiHgsida', 'hgsida'], ['kpiFleetEff', 'efficiency'], ['kpiMonthSurplus', 'surplus']].forEach(([id, key]) => {
+    [['kpiFleetEff', 'efficiency'], ['kpiMonthSurplus', 'surplus']].forEach(([id, key]) => {
         const el = document.getElementById(id); if (el) el.style.color = DATA_COLORS[key];
     });
     // Τα τετράγωνα του υπομνήματος των κλάσεων (index.html) παίρνουν το χρώμα από το CLASS_STYLE
@@ -55,10 +54,6 @@ function parseNum(val) {
     let str = String(val).replace(',', '.').replace(/[^0-9.-]/g, '');
     let n = parseFloat(str);
     return isNaN(n) ? 0 : n;
-}
-
-function formatEuro(amount) {
-    return fmtN(amount, 0) + '\u00a0€';
 }
 
 function getHourNumber(timeStr) {
@@ -171,12 +166,11 @@ function unitTip(unit, cls, isp, sc, color) {
     return html;
 }
 // ---- Monthly analytics: μία ημέρα, τρία μεγέθη (τα κενά της ημέρας είναι null)
-function monthlyTip(i, dates, hgsida, srmc, eff) {
+function monthlyTip(i, dates, gen, eff) {
     const T = i18n[currentLang];
     let html = tipHead(fmtDay(dates[i]));
-    if (hgsida[i] === null || hgsida[i] === undefined) return html + tipNote(T.tipNoData);
-    if (!roundsToZero(hgsida[i], 2)) html += tipRow(T.legHgsida, fmtN(hgsida[i], 2), DATA_COLORS.hgsida, { unit: '€/MWh' });
-    if (!roundsToZero(srmc[i], 2)) html += tipRow(T.legSrmc, fmtN(srmc[i], 2), DATA_COLORS.srmc, { unit: '€/MWh' });
+    if (gen[i] === null || gen[i] === undefined) return html + tipNote(T.tipNoData);
+    if (!roundsToZero(gen[i], 2)) html += tipRow(T.legGen, fmtN(gen[i], 2), DATA_COLORS.generation, { unit: 'GWh' });
     if (!roundsToZero(eff[i], 1)) html += tipRow(T.legEff, fmtN(eff[i], 1), DATA_COLORS.efficiency, { unit: '%' });
     return html;
 }
@@ -450,15 +444,14 @@ function updateStatusBadge() {
     if (!DAY_TABS.includes(currentTab) || !opt) { badge.className = 'hidden'; return; }
     const t = i18n[currentLang];
     // Πράσινο = πλήρες (D11)· πορτοκαλί = περιμένει το SCADA· D39: στα tabs Οικονομικά και Ανασκόπηση, αν η ημέρα δεν έχει οικονομικά,
-    // γαλάζιο = αναμονή HGSIDA (η ημέρα είναι από τις τελευταίες 3) ή γκρι = χωρίς οικονομικά (παλαιότερη ημέρα)
+    // γκρι = χωρίς υπολογισμένα μεγέθη (παλαιότερη ημέρα)
     const ds = dayStatusOf(sel.value);
     if (!ds) { badge.className = 'hidden'; return; }      // D47: χωρίς day_status δεν μαντεύουμε
     // στην Επισκόπηση μετράει μόνο το SCADA, στα Οικονομικά και στην Ανασκόπηση και τα οικονομικά (D46)
-    const state = !ds.scada_complete ? 'pending' : ((currentTab === 'economics' || currentTab === 'review') ? ({ complete: 'complete', waiting_hgsida: 'hgsida', no_economics: 'noeco', pending_scada: 'pending' }[ds.state] || 'complete') : 'complete');
+    const state = !ds.scada_complete ? 'pending' : ((currentTab === 'economics' || currentTab === 'review') ? ({ complete: 'complete', no_economics: 'noeco', pending_scada: 'pending' }[ds.state] || 'complete') : 'complete');
     const STYLE = {
         complete: ['border-emerald-500/30 bg-emerald-500/10 text-emerald-400', 'bg-emerald-500', t.pillCompleteShort, t.pillComplete],
         pending: ['border-orange-500/30 bg-orange-500/10 text-orange-400', 'bg-orange-500 animate-pulse', t.pillPendingShort, t.pillPending],
-        hgsida: ['border-sky-500/30 bg-sky-500/10 text-sky-300', 'bg-sky-400 animate-pulse', t.pillHgsidaShort, t.pillHgsida],
         noeco: ['border-slate-600/40 bg-slate-700/30 text-slate-300', 'bg-slate-400', t.pillNoEcoShort, t.pillNoEco]
     }[state];
     badge.className = 'flex shrink-0 items-center gap-1.5 px-2 py-0.5 rounded border text-[10px] md:text-xs font-bold shadow-sm ' + STYLE[0];
@@ -627,7 +620,7 @@ function dayMissingKind(day) {
     const ds = dayStatusOf(day);
     if (ds) {   // D46: από το Python, με ΜΙΑ ημέρα αναφοράς (η τελευταία ημέρα δεδομένων), όπως το pill
         if (ds.state === 'no_economics') return 'Old';
-        return !ds.scada_complete && !ds.hgsida ? 'Both' : (!ds.scada_complete ? 'Scada' : (!ds.hgsida ? 'Hgsida' : 'Calc'));
+        return !ds.scada_complete ? 'Scada' : 'Calc';
     }
     return 'Calc';      // D47: χωρίς day_status το μήνυμα μένει ουδέτερο («δεν έχουν υπολογιστεί ακόμα»)
 }
@@ -676,19 +669,14 @@ function updateEconomicsTab() {
     hideMissing('ecoMsg', 'ecoBody');
 
     const totals = dayEco["Fleet Totals"];
-    const hgsidaVal = dayEco["HGSIDA (€/MWh)"] || 0;
-
-    document.getElementById('kpiHgsida').innerText = fmtN(hgsidaVal, 2);
-    // D35: η ΤΙΜΗ CO2 δεν εμφανίζεται (K33)· η κάρτα δείχνει τις εκπομπές του στόλου, που τις υπολογίζουμε εμείς
+    // Μεγέθη μόνο σε φυσικές μονάδες (D54): παραγωγή, αέριο (θερμική ενέργεια), απόδοση, CO2
     const co2Tons = totals["Συνολικοί Τόνοι CO2 (t)"];
     document.getElementById('kpiCo2Tons').innerText = (typeof co2Tons === 'number' && co2Tons > 0) ? fmtN(co2Tons, 0) : DASH;
     document.getElementById('kpiEcoScada').innerText = fmtN(totals["Συνολική Παραγωγή (MWh)"], 0);
-    document.getElementById('kpiAvgGasCost').innerText = fmtN(totals["Μέσο SRMC Στόλου (€/MWh)"], 2);
-    document.getElementById('kpiTotalEcoCost').innerText = fmtN(totals["Συνολικό Κόστος Στόλου (€)"], 0);   // το € είναι ήδη στο HTML δίπλα στο νούμερο
-    
     const totalMwh = totals["Συνολική Παραγωγή (MWh)"];
-    const totalFuelCost = totals["Συνολικό Κόστος Καυσίμου (€)"];
-    const avgFleetEff = (totalFuelCost > 0 && hgsidaVal > 0) ? (totalMwh * hgsidaVal / totalFuelCost) * 100 : 0;
+    const totalTh = totals["Συνολική Θερμική Ενέργεια (MWh_th)"];
+    document.getElementById('kpiGasTh').innerText = totalTh > 0 ? fmtN(totalTh, 0) : DASH;
+    const avgFleetEff = totalTh > 0 ? (totalMwh / totalTh) * 100 : 0;
     document.getElementById('kpiFleetEff').innerText = avgFleetEff > 0 ? fmtN(avgFleetEff, 1) : DASH;
 
     let sortedUnits = [...dayEco.Units];
@@ -707,14 +695,13 @@ function updateEconomicsTab() {
         const cs = CLASS_STYLE[meta.order] || CLASS_STYLE[3];
         const rowTint = cs.row, stickyTint = cs.sticky;
 
-        const unitFuelCost = u["Κόστος Καυσίμου (€)"];
-        const unitEff = (unitFuelCost > 0 && hgsidaVal > 0) ? (u["Παραγωγή (MWh)"] * hgsidaVal / unitFuelCost) * 100 : 0;
+        const unitTh = u["Θερμική Ενέργεια (MWh_th)"];
+        const unitEff = unitTh > 0 ? (u["Παραγωγή (MWh)"] / unitTh) * 100 : 0;
 
         const MWh = fmtN(u["Παραγωγή (MWh)"], 0);
         const Eff = unitEff > 0 ? fmtN(unitEff, 1) + '%' : DASH;
         const CO2 = fmtN(u["Εκπομπές CO2 (t)"], 1) + ' t';
-        const SRMC = fmtN(u["SRMC Μέσος Όρος (€/MWh)"], 2);
-        const Cost = formatEuro(u["Συνολικό Κόστος (€)"]);
+        const Th = unitTh > 0 ? fmtN(unitTh, 0) : DASH;
 
         const tr = document.createElement('tr');
         tr.className = `main-row ${rowTint} transition-all duration-300`;
@@ -724,13 +711,12 @@ function updateEconomicsTab() {
             </td>
             <td class="p-3 text-right font-mono">${MWh}</td>
             <td class="p-3 text-right font-mono" style="color:${DATA_COLORS.efficiency}">${Eff}</td>
+            <td class="p-3 text-right font-mono text-amber-400">${Th}</td>
             <td class="p-3 text-right font-mono text-slate-400">${CO2}</td>
-            <td class="p-3 text-right font-mono text-amber-400">${SRMC}</td>
-            <td class="p-3 text-right font-semibold text-slate-300">${Cost}</td>
         `;
         tbody.appendChild(tr);
 
-        // Κάρτα για το κινητό (Flows D23): μονάδα και κόστος στην πρώτη γραμμή, τα τέσσερα νούμερα στη δεύτερη, δεξιά στοιχισμένα· οι μονάδες μέτρησης λένε ποιο είναι ποιο
+        // Κάρτα για το κινητό (Flows D23): μονάδα και παραγωγή στην πρώτη γραμμή, τα τρία νούμερα στη δεύτερη, δεξιά στοιχισμένα· οι μονάδες μέτρησης λένε ποιο είναι ποιο
         if (cards) {
             const unit = (s) => `<span class="text-[11px] text-slate-500">${s}</span>`;
             const card = document.createElement('div');
@@ -740,13 +726,12 @@ function updateEconomicsTab() {
             card.innerHTML = `
                 <div class="flex justify-between items-baseline gap-3">
                     <span class="font-bold text-slate-200">${shortName}</span>
-                    <span class="font-semibold text-slate-100 tabular-nums">${fmtN(u["Συνολικό Κόστος (€)"], 0)} ${unit('€')}</span>
+                    <span class="font-semibold text-slate-100 tabular-nums">${MWh} ${unit('MWh')}</span>
                 </div>
-                <div class="grid grid-cols-2 gap-x-5 gap-y-1 mt-2 text-xs text-right tabular-nums">
-                    <div class="text-slate-300">${MWh} ${unit('MWh')}</div>
+                <div class="grid grid-cols-3 gap-x-3 gap-y-1 mt-2 text-xs text-right tabular-nums">
                     <div style="color:${DATA_COLORS.efficiency}">${unitEff > 0 ? fmtN(unitEff, 1) + ' ' + unit('%') : DASH}</div>
+                    <div class="text-amber-400">${Th} ${unit('MWh th')}</div>
                     <div class="text-slate-400">${fmtN(u["Εκπομπές CO2 (t)"], 1)} ${unit('t')}</div>
-                    <div class="text-amber-400">${SRMC} ${unit('€/MWh')}</div>
                 </div>`;
             cards.appendChild(card);
         }
@@ -768,12 +753,11 @@ function updateMonthlyTab() {
         .sort((a, b) => parseDate(a.Ημερομηνία).localeCompare(parseDate(b.Ημερομηνία)));
 
     const byDay = {};
-    const hgsidaData = [];
-    const srmcData = [];
+    const genData = [];
     const effData = [];
 
-    let minCost = Infinity, minCostDay = '';
-    let maxCost = -Infinity, maxCostDay = '';
+    let minGen = Infinity, minGenDay = '';
+    let maxGen = -Infinity, maxGenDay = '';
     let minEff = Infinity, minEffDay = '';
     let maxEff = -Infinity, maxEffDay = '';
 
@@ -781,18 +765,16 @@ function updateMonthlyTab() {
         const dateStr = parseDate(day.Ημερομηνία);
         const dayNum = dateStr.split('-')[2];
 
-        const hgsida = day["HGSIDA (€/MWh)"] || 0;
         const totals = day["Fleet Totals"];
-        const srmc = totals["Μέσο SRMC Στόλου (€/MWh)"] || 0;
-        
-        const totalMwh = totals["Συνολική Παραγωγή (MWh)"];
-        const totalFuelCost = totals["Συνολικό Κόστος Καυσίμου (€)"];
-        const eff = (totalFuelCost > 0 && hgsida > 0) ? (totalMwh * hgsida / totalFuelCost) * 100 : 0;
+        const totalMwh = totals["Συνολική Παραγωγή (MWh)"] || 0;
+        const totalTh = totals["Συνολική Θερμική Ενέργεια (MWh_th)"] || 0;
+        const gen = totalMwh / 1000;      // GWh
+        const eff = totalTh > 0 ? (totalMwh / totalTh) * 100 : 0;
 
-        byDay[dayNum] = { hgsida, srmc, eff };
+        byDay[dayNum] = { gen, eff };
 
-        if (srmc > 0 && srmc < minCost) { minCost = srmc; minCostDay = dayNum; }
-        if (srmc > maxCost) { maxCost = srmc; maxCostDay = dayNum; }
+        if (gen > 0 && gen < minGen) { minGen = gen; minGenDay = dayNum; }
+        if (gen > maxGen) { maxGen = gen; maxGenDay = dayNum; }
         
         if (eff > 0 && eff < minEff) { minEff = eff; minEffDay = dayNum; }
         if (eff > maxEff) { maxEff = eff; maxEffDay = dayNum; }
@@ -804,24 +786,24 @@ function updateMonthlyTab() {
     for (let n = 1; n <= lastDay; n++) {
         const dd = String(n).padStart(2, '0'), v = byDay[dd];
         labels.push(dd); dates.push(`${selectedMonth}-${dd}`);
-        hgsidaData.push(v ? v.hgsida : null); srmcData.push(v ? v.srmc : null); effData.push(v ? v.eff : null);
+        genData.push(v ? v.gen : null); effData.push(v ? v.eff : null);
     }
 
     // Οι ακραίες ημέρες του μήνα: μία γραμμή κάτω από τον τίτλο του γραφήματος (D41, αντί για τέσσερις κάρτες)
     const tt = i18n[currentLang], dw = tt.dayWord;
     const ext = (label, val, unit, cls, day) => `${escapeHtml(label)} <span class="${cls} font-semibold tabular-nums">${val === null ? DASH : fmtN(val, unit === '%' ? 1 : 2) + ' ' + unit}</span>${day ? ` <span class="text-slate-500">(${escapeHtml(dw)} ${day})</span>` : ''}`;
     document.getElementById('monthlyExtremes').innerHTML = [
-        ext(tt.lblHighSrmc, maxCost !== -Infinity ? maxCost : null, '€/MWh', 'text-rose-400', maxCostDay),
-        ext(tt.lblLowSrmc, minCost !== Infinity ? minCost : null, '€/MWh', 'text-emerald-400', minCostDay),
+        ext(tt.lblHighGen, maxGen !== -Infinity ? maxGen : null, 'GWh', 'text-slate-200', maxGenDay),
+        ext(tt.lblLowGen, minGen !== Infinity ? minGen : null, 'GWh', 'text-slate-200', minGenDay),
         ext(tt.lblLowEff, minEff !== Infinity ? minEff : null, '%', 'text-orange-400', minEffDay),
         ext(tt.lblHighEff, maxEff !== -Infinity ? maxEff : null, '%', 'text-emerald-400', maxEffDay)
     ].join(' · ');
 
-    renderMonthlyChart(labels, dates, hgsidaData, srmcData, effData);
+    renderMonthlyChart(labels, dates, genData, effData);
     updateMonthlyBoxes();
 }
 
-function renderMonthlyChart(labels, dates, hgsidaData, srmcData, effData) {
+function renderMonthlyChart(labels, dates, genData, effData) {
     const canvas = document.getElementById('monthlyChart');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -845,26 +827,15 @@ function renderMonthlyChart(labels, dates, hgsidaData, srmcData, effData) {
                     yAxisID: 'y'
                 },
                 {
-                    label: T.legHgsida,
-                    data: hgsidaData,
-                    borderColor: DATA_COLORS.hgsida,
-                    backgroundColor: 'transparent',
-                    borderWidth: 2,
-                    tension: 0.3,
-                    pointRadius: 3,
-                    pointBackgroundColor: DATA_COLORS.hgsida,
-                    yAxisID: 'y'
-                },
-                {
-                    label: T.legSrmc,
-                    data: srmcData,
-                    borderColor: DATA_COLORS.srmc,
-                    backgroundColor: 'rgba(251, 191, 36, 0.1)',
+                    label: T.legGen,
+                    data: genData,
+                    borderColor: DATA_COLORS.generation,
+                    backgroundColor: 'rgba(251, 146, 60, 0.1)',
                     fill: true,
                     borderWidth: 3,
                     tension: 0.3,
                     pointRadius: 4,
-                    pointBackgroundColor: DATA_COLORS.srmc,
+                    pointBackgroundColor: DATA_COLORS.generation,
                     yAxisID: 'y'
                 },
                 {
@@ -887,7 +858,7 @@ function renderMonthlyChart(labels, dates, hgsidaData, srmcData, effData) {
             interaction: { mode: 'index', intersect: false },
             plugins: {
                 legend: { display: true, position: 'top', labels: { font: { size: 12 }, usePointStyle: true, filter: (item) => item.text !== '' } },
-                tooltip: tipOff(i => monthlyTip(i, dates, hgsidaData, srmcData, effData))
+                tooltip: tipOff(i => monthlyTip(i, dates, genData, effData))
             },
             scales: {
                 x: { grid: { color: '#1e293b' }, title: { display: true, text: T.axisDay, color: '#64748b' } },
@@ -896,7 +867,7 @@ function renderMonthlyChart(labels, dates, hgsidaData, srmcData, effData) {
                     display: true,
                     position: 'left',
                     grid: { color: '#334155' },
-                    title: { display: true, text: T.axisCost },
+                    title: { display: true, text: T.axisGen },
                     min: 0,
                     ticks: yTicks
                 },
@@ -1055,10 +1026,10 @@ function renderSurplusChart(labels, dates, surplusData, constraintsData) {
 // ==========================================
 // TAB 5: DAILY REVIEW (D37)
 // ==========================================
-// Τα νούμερα του μοντέλου (διάσπαση κόστους, διακοπές και επιστροφές, περιορισμοί) τα υπολόγισε το Python και είναι στο data/review.json
-// (δικά μας παράγωγα, χωρίς τιμή τρίτου, K33/K34). Εδώ μόνο διαφορές, ταξινόμηση και κείμενο, από αυτό και από τα οικονομικά της σελίδας.
+// Τα νούμερα του μοντέλου (διάσπαση κατανάλωσης αερίου, διακοπές και επιστροφές, περιορισμοί) τα υπολόγισε το Python και είναι στο data/review.json
+// (δικά μας παράγωγα, σε φυσικές μονάδες, χωρίς τιμές, D54). Εδώ μόνο διαφορές, ταξινόμηση και κείμενο, από αυτό και από τα οικονομικά της σελίδας.
 const REVIEW_TOP_UNITS = 6;           // πόσες μονάδες φαίνονται πριν το «Εμφάνιση όλων»
-const REVIEW_NEUTRAL_EUR = 5000;      // επίδραση κάτω από 5.000 € = «χωρίς επίδραση» στο κείμενο
+const REVIEW_NEUTRAL_GAS = 50;        // επίδραση κάτω από 50 MWh θερμικής ενέργειας = «χωρίς επίδραση» στο κείμενο
 const REVIEW_MEDIAN_DAYS = 30;        // η απόδοση κάθε μονάδας συγκρίνεται με τη διάμεσο των προηγούμενων 30 ημερών της
 const REVIEW_BASE_DAYS = 7;
 const REVIEW_BASE_MIN = 3;            // ίδιο όριο με το Python (BASELINE_MIN_DAYS)
@@ -1105,8 +1076,8 @@ function updateReviewTab() {
 
     const rd = (reviewData.days && reviewData.days[day]) || {};
     const agg = (e) => {
-        const tt = e['Fleet Totals'], h = e['HGSIDA (€/MWh)'] || 0, fuel = tt['Συνολικό Κόστος Καυσίμου (€)'];
-        return { mwh: tt['Συνολική Παραγωγή (MWh)'], cost: tt['Συνολικό Κόστος Στόλου (€)'], th: h > 0 ? fuel / h : 0 };
+        const tt = e['Fleet Totals'];
+        return { mwh: tt['Συνολική Παραγωγή (MWh)'], th: tt['Συνολική Θερμική Ενέργεια (MWh_th)'] || 0, t: tt['Συνολικοί Τόνοι CO2 (t)'] || 0 };
     };
     // Βάσεις σύγκρισης: η προηγούμενη ημέρα του ημερολογίου ή ο μέσος των προηγούμενων (έως 7) ημερών με οικονομικά
     const prevIso = reviewShiftDate(day, 1);
@@ -1133,31 +1104,30 @@ function updateReviewTab() {
 
     // Σύνολα ημέρας και βάσης
     const today = agg(E), nB = baseRows.length;
-    const baseAgg = nB ? (() => { const a = baseRows.map(agg); return { mwh: reviewMean(a, x => x.mwh), cost: reviewMean(a, x => x.cost), th: reviewMean(a, x => x.th) }; })() : null;
-    const srmcToday = today.mwh > 0 ? today.cost / today.mwh : null;   // ίδιος υπολογισμός (κόστος ÷ MWh) για την ημέρα και τη βάση, χωρίς τη στρογγυλεμένη αποθηκευμένη τιμή
+    const baseAgg = nB ? (() => { const a = baseRows.map(agg); return { mwh: reviewMean(a, x => x.mwh), th: reviewMean(a, x => x.th), t: reviewMean(a, x => x.t) }; })() : null;
     const effToday = today.th > 0 ? today.mwh / today.th * 100 : null;
     const effBase = baseAgg && baseAgg.th > 0 ? baseAgg.mwh / baseAgg.th * 100 : null;
     const G = 'text-emerald-400', R_ = 'text-rose-400', N = 'text-slate-400';
-    const upBad = (d) => (roundsToZero(d, 2) ? N : (d > 0 ? R_ : G));     // κόστος: πάνω = κόκκινο
+    const upBad = (d) => (roundsToZero(d, 2) ? N : (d > 0 ? R_ : G));     // αέριο και CO2: πάνω = κόκκινο
     const upGood = (d) => (roundsToZero(d, 1) ? N : (d > 0 ? G : R_));    // απόδοση: πάνω = πράσινο
 
     // Κείμενο
-    const eur = (v) => `${fmtN(v / 1e6, 2, !roundsToZero(v / 1e6, 2))} ${t.revMEur}`;
+    const gwh = (v) => `${fmtN(v / 1000, 2, !roundsToZero(v / 1000, 2))} ${t.revGWhTh}`;
     const sentenceEl = document.getElementById('reviewSentence');
     if (!fx || !baseAgg) {
         sentenceEl.textContent = t.revNoBase;
     } else {
-        const dCost = today.cost - baseAgg.cost, pct = baseAgg.cost ? dCost / baseAgg.cost * 100 : 0, dGen = (today.mwh - baseAgg.mwh) / 1000;
+        const dCost = today.th - baseAgg.th, pct = baseAgg.th ? dCost / baseAgg.th * 100 : 0, dGen = (today.mwh - baseAgg.mwh) / 1000;
         const baseLabel = base === 'prev' ? t.revBasePrev.replace('{date}', fmtDay(prevIso, true)) : t.revBase7.replace('{n}', String(nB));
-        const ph = (k, v) => (Math.abs(v) < REVIEW_NEUTRAL_EUR ? t.revPh[k][2] : t.revPh[k][v < 0 ? 0 : 1]);
-        const ranked = ['vol', 'gas', 'co2', 'mix'].map(k => ({ k, v: fx[k] })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-        let text = roundsToZero(dCost / 1e6, 2)
+        const ph = (k, v) => (Math.abs(v) < REVIEW_NEUTRAL_GAS ? t.revPh[k][2] : t.revPh[k][v < 0 ? 0 : 1]);
+        const ranked = ['vol', 'mix'].map(k => ({ k, v: fx[k] })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+        let text = roundsToZero(dCost / 1000, 2)
             ? t.revS1Same.replace('{p}', fmtN(pct, 1, true)).replace('{base}', baseLabel)
-            : t.revS1.replace('{dir}', dCost < 0 ? t.revFell : t.revRose).replace('{x}', fmtN(Math.abs(dCost) / 1e6, 2)).replace('{p}', fmtN(pct, 1, true)).replace('{base}', baseLabel);
+            : t.revS1.replace('{dir}', dCost < 0 ? t.revFell : t.revRose).replace('{x}', fmtN(Math.abs(dCost) / 1000, 2)).replace('{p}', fmtN(pct, 1, true)).replace('{base}', baseLabel);
         const m0 = ranked[0];
-        text += ' ' + t.revS2.replace('{f}', ph(m0.k, m0.v)).replace('{v}', eur(m0.v)).replace('{extra}', m0.k === 'vol' ? `, ${fmtN(dGen, 1, true)} GWh` : '');
-        const rest = ranked.slice(1).map(p => `${ph(p.k, p.v)} (${eur(p.v)})`);
-        text += ' ' + t.revS3.replace('{list}', rest.slice(0, -1).join(', ') + ' ' + t.revAnd + ' ' + rest[rest.length - 1]);
+        text += ' ' + t.revS2.replace('{f}', ph(m0.k, m0.v)).replace('{v}', gwh(m0.v)).replace('{extra}', m0.k === 'vol' ? `, ${fmtN(dGen, 1, true)} GWh` : '');
+        const rest = ranked.slice(1).map(p => `${ph(p.k, p.v)} (${gwh(p.v)})`);
+        text += ' ' + t.revS3.replace('{list}', rest.join(', '));
         sentenceEl.textContent = text;
     }
 
@@ -1166,30 +1136,30 @@ function updateReviewTab() {
         `<div class="rounded-lg border border-slate-700/70 bg-slate-900/40 p-3"><div class="text-[11px] text-slate-400">${escapeHtml(label)}</div>` +
         `<div class="mt-1 flex items-baseline gap-1"><span class="text-xl sm:text-2xl font-bold tabular-nums" style="color:${color}">${value}</span><span class="text-xs text-slate-500">${escapeHtml(unit)}</span></div>` +
         `<div class="text-[11px] mt-0.5 tabular-nums ${cls}">${delta || '&nbsp;'}</div>` + (sub ? `<div class="text-[11px] text-slate-500 tabular-nums">${sub}</div>` : '') + `</div>`;
-    const dC = baseAgg ? today.cost - baseAgg.cost : null, dG = baseAgg ? (today.mwh - baseAgg.mwh) / 1000 : null;
-    const srmcBase = baseAgg && baseAgg.mwh ? baseAgg.cost / baseAgg.mwh : null, dS = srmcBase !== null && srmcToday !== null ? srmcToday - srmcBase : null;
+    const dC = baseAgg ? today.th - baseAgg.th : null, dG = baseAgg ? (today.mwh - baseAgg.mwh) / 1000 : null;
+    const dT = baseAgg ? today.t - baseAgg.t : null;
     const dE = effToday !== null && effBase !== null ? effToday - effBase : null;
     document.getElementById('reviewKpis').innerHTML = [
-        kpi(t.revKpiCost, fmtN(today.cost / 1e6, 2), t.revMEur, dC === null ? '' : `${fmtN(dC / 1e6, 2, !roundsToZero(dC / 1e6, 2))} ${t.revMEur} (${fmtN(dC / baseAgg.cost * 100, 1, true)}%)`, dC === null ? N : upBad(dC / 1e6), '#fb7185'),
+        kpi(t.revKpiGasTh, fmtN(today.th / 1000, 1), t.revGWhTh, dC === null ? '' : `${fmtN(dC / 1000, 2, !roundsToZero(dC / 1000, 2))} ${t.revGWhTh} (${fmtN(baseAgg.th ? dC / baseAgg.th * 100 : 0, 1, true)}%)`, dC === null ? N : upBad(dC / 1000), '#fbbf24'),
         kpi(t.revKpiGen, fmtN(today.mwh / 1000, 1), 'GWh', dG === null ? '' : `${fmtN(dG, 1, !roundsToZero(dG, 1))} GWh (${fmtN(dG * 1000 / baseAgg.mwh * 100, 1, true)}%)`, N, '#fb923c'),
-        kpi(t.revKpiSrmc, srmcToday === null ? DASH : fmtN(srmcToday, 2), '€/MWh', dS === null ? '' : `${fmtN(dS, 2, !roundsToZero(dS, 2))} €/MWh`, dS === null ? N : upBad(dS), DATA_COLORS.srmc),
-        kpi(t.revKpiEff, effToday === null ? DASH : fmtN(effToday, 1), '%', dE === null ? '' : `${fmtN(dE, 1, !roundsToZero(dE, 1))} ${t.revPts}`, dE === null ? N : upGood(dE), DATA_COLORS.efficiency, `${t.revKpiGas} ${fmtN(today.th / 1000, 1)} GWh`)
+        kpi(t.revKpiEff, effToday === null ? DASH : fmtN(effToday, 1), '%', dE === null ? '' : `${fmtN(dE, 1, !roundsToZero(dE, 1))} ${t.revPts}`, dE === null ? N : upGood(dE), DATA_COLORS.efficiency),
+        kpi(t.revKpiCo2, fmtN(today.t, 0), 't', dT === null ? '' : `${fmtN(dT, 0, !roundsToZero(dT, 0))} t (${fmtN(baseAgg.t ? dT / baseAgg.t * 100 : 0, 1, true)}%)`, dT === null ? N : upBad(dT / 1000), '#94a3b8')
     ].join('');
 
-    // Τι κίνησε το κόστος
+    // Τι κίνησε την κατανάλωση αερίου
     const fxEl = document.getElementById('reviewFx'), fxSub = document.getElementById('reviewFxSub');
     if (!fx) {
         fxSub.textContent = ''; fxEl.innerHTML = `<p class="text-sm text-slate-400">${escapeHtml(t.revNoBase)}</p>`;
     } else {
-        fxSub.textContent = `${t.revFxSub} (${fmtN(baseAgg.cost / 1e6, 2)} → ${fmtN(today.cost / 1e6, 2)} ${t.revMEur})`;
-        const mx = Math.max(...['vol', 'gas', 'co2', 'mix'].map(k => Math.abs(fx[k])), 1);
+        fxSub.textContent = `${t.revFxSub} (${fmtN(baseAgg.th / 1000, 2)} → ${fmtN(today.th / 1000, 2)} ${t.revGWhTh})`;
+        const mx = Math.max(...['vol', 'mix'].map(k => Math.abs(fx[k])), 1);
         const half = (v, left) => ((left ? v < 0 : v > 0) ? `<i style="display:block;height:100%;width:${(Math.abs(v) / mx * 100).toFixed(1)}%;background:${v < 0 ? '#34d399' : '#f87171'}"></i>` : '');
-        fxEl.innerHTML = ['vol', 'gas', 'co2', 'mix'].map(k => {
-            const v = fx[k], cls = roundsToZero(v / 1e6, 2) ? N : (v > 0 ? R_ : G);
+        fxEl.innerHTML = ['vol', 'mix'].map(k => {
+            const v = fx[k], cls = roundsToZero(v / 1000, 2) ? N : (v > 0 ? R_ : G);
             return `<div class="grid grid-cols-[1fr_auto] sm:grid-cols-[12rem_1fr_6.5rem] items-center gap-x-3 gap-y-1 py-1.5"><span class="text-sm text-slate-300">${escapeHtml(t.revFx[k])}</span>` +
-                `<span class="text-right sm:order-3 text-sm font-bold tabular-nums ${cls}">${eur(v)}</span>` +
+                `<span class="text-right sm:order-3 text-sm font-bold tabular-nums ${cls}">${gwh(v)}</span>` +
                 `<div class="col-span-2 sm:col-span-1 sm:order-2 grid grid-cols-2 h-4 rounded bg-slate-900 overflow-hidden"><div class="flex justify-end">${half(v, true)}</div><div class="flex">${half(v, false)}</div></div></div>`;
-        }).join('') + `<div class="flex justify-between items-baseline gap-3 mt-3 pt-3 border-t border-dashed border-slate-600 text-sm text-slate-400"><span>${escapeHtml(t.revFxTotal)}</span><b class="text-base tabular-nums whitespace-nowrap ${upBad(fx.total / 1e6)}">${eur(fx.total)}</b></div>`;
+        }).join('') + `<div class="flex justify-between items-baseline gap-3 mt-3 pt-3 border-t border-dashed border-slate-600 text-sm text-slate-400"><span>${escapeHtml(t.revFxTotal)}</span><b class="text-base tabular-nums whitespace-nowrap ${upBad(fx.total / 1000)}">${gwh(fx.total)}</b></div>`;
     }
 
     // Συμβάντα της ημέρας: εκτός λειτουργίας, επιστροφές, generic constraints
@@ -1202,29 +1172,29 @@ function updateReviewTab() {
     const group = (label, items) => `<div><div class="text-[11px] text-slate-500 mb-1.5">${escapeHtml(label)}</div><div class="flex flex-wrap gap-1.5">${items.length ? items.join('') : none}</div></div>`;
     document.getElementById('reviewDay').innerHTML = group(t.revOut, outs) + group(t.revReturns, rets) + group(t.revCons, cons);
 
-    // Μονάδες, ταξινομημένες κατά την επίδρασή τους στο κόστος (και όσες σταμάτησαν: χωρίς αυτές το άθροισμα δεν θα έκλεινε στο σύνολο)
+    // Μονάδες, ταξινομημένες κατά την επίδρασή τους στην κατανάλωση αερίου (και όσες σταμάτησαν: χωρίς αυτές το άθροισμα δεν θα έκλεινε στο σύνολο)
     const unitsOf = (e) => { const m = {}; (e.Units || []).forEach(u => { m[getCanonicalUnitName(u['Μονάδα'])] = u; }); return m; };
     const uToday = unitsOf(E), uBase = baseRows.map(unitsOf);
     const names = new Set([...Object.keys(uToday), ...uBase.flatMap(m => Object.keys(m))]);
-    const eff = (u, h) => (u && u['Κόστος Καυσίμου (€)'] > 0 && h > 0 ? u['Παραγωγή (MWh)'] * h / u['Κόστος Καυσίμου (€)'] * 100 : null);
+    const eff = (u) => (u && u['Θερμική Ενέργεια (MWh_th)'] > 0 ? u['Παραγωγή (MWh)'] / u['Θερμική Ενέργεια (MWh_th)'] * 100 : null);
     const rows = [...names].map(name => {
         const ut = uToday[name] || null, bMwh = nB ? uBase.reduce((s, m) => s + (m[name] ? m[name]['Παραγωγή (MWh)'] : 0), 0) / nB : 0;
-        const bCost = nB ? uBase.reduce((s, m) => s + (m[name] ? m[name]['Συνολικό Κόστος (€)'] : 0), 0) / nB : 0;
+        const bTh = nB ? uBase.reduce((s, m) => s + (m[name] ? (m[name]['Θερμική Ενέργεια (MWh_th)'] || 0) : 0), 0) / nB : 0;
         const hist = [];
-        for (let k = 1; k <= REVIEW_MEDIAN_DAYS; k++) { const e = eco[reviewShiftDate(day, k)]; if (!e) continue; const v = eff((e.Units || []).find(u => getCanonicalUnitName(u['Μονάδα']) === name), e['HGSIDA (€/MWh)']); if (v !== null) hist.push(v); }
-        const eT = eff(ut, E['HGSIDA (€/MWh)']);
-        return { name, ut, mwh: ut ? ut['Παραγωγή (MWh)'] : 0, cost: ut ? ut['Συνολικό Κόστος (€)'] : 0, dMwh: ut ? ut['Παραγωγή (MWh)'] - bMwh : -bMwh,
-                 dCost: nB ? (ut ? ut['Συνολικό Κόστος (€)'] : 0) - bCost : null, eff: eT, dEff: eT !== null && hist.length >= 5 ? eT - reviewMedian(hist) : null,
-                 srmc: ut ? ut['SRMC Μέσος Όρος (€/MWh)'] : null, con: (rd.cons || []).find(c => c.u === name) || null };
-    }).filter(r => r.ut || (r.dCost !== null && Math.abs(r.dCost) > 0.5));
-    rows.sort((a, b) => nB ? (Math.abs(b.dCost) - Math.abs(a.dCost) || a.name.localeCompare(b.name)) : (b.cost - a.cost || a.name.localeCompare(b.name)));
-    const maxAbs = Math.max(...rows.map(r => Math.abs(r.dCost || 0)), 1);
+        for (let k = 1; k <= REVIEW_MEDIAN_DAYS; k++) { const e = eco[reviewShiftDate(day, k)]; if (!e) continue; const v = eff((e.Units || []).find(u => getCanonicalUnitName(u['Μονάδα']) === name)); if (v !== null) hist.push(v); }
+        const eT = eff(ut);
+        return { name, ut, mwh: ut ? ut['Παραγωγή (MWh)'] : 0, th: ut ? (ut['Θερμική Ενέργεια (MWh_th)'] || 0) : 0, dMwh: ut ? ut['Παραγωγή (MWh)'] - bMwh : -bMwh,
+                 dTh: nB ? (ut ? (ut['Θερμική Ενέργεια (MWh_th)'] || 0) : 0) - bTh : null, eff: eT, dEff: eT !== null && hist.length >= 5 ? eT - reviewMedian(hist) : null,
+                 con: (rd.cons || []).find(c => c.u === name) || null };
+    }).filter(r => r.ut || (r.dTh !== null && Math.abs(r.dTh) > 0.5));
+    rows.sort((a, b) => nB ? (Math.abs(b.dTh) - Math.abs(a.dTh) || a.name.localeCompare(b.name)) : (b.th - a.th || a.name.localeCompare(b.name)));
+    const maxAbs = Math.max(...rows.map(r => Math.abs(r.dTh || 0)), 1);
     const shown = reviewShowAll ? rows : rows.slice(0, REVIEW_TOP_UNITS);
-    const kEur = (v) => `${fmtN(v / 1000, 0, !roundsToZero(v / 1000, 0))} ${t.revKEur}`;
+    const mTh = (v) => `${fmtN(v, 0, !roundsToZero(v, 0))} ${t.revMWhTh}`;
     document.getElementById('reviewUnits').innerHTML = shown.map(r => {
         const meta = getUnitMetadata(r.name), cs = CLASS_STYLE[meta.order] || CLASS_STYLE[3];
-        const dc = r.dCost === null ? '' : `<div class="font-semibold tabular-nums ${upBad(r.dCost)}">${kEur(r.dCost)}</div>` +
-            `<div class="grid grid-cols-2 h-1.5 mt-1 rounded bg-slate-900/70 overflow-hidden"><div class="flex justify-end">${r.dCost < 0 ? `<i style="display:block;height:100%;width:${(Math.abs(r.dCost) / maxAbs * 100).toFixed(1)}%;background:#34d399"></i>` : ''}</div><div class="flex">${r.dCost > 0 ? `<i style="display:block;height:100%;width:${(Math.abs(r.dCost) / maxAbs * 100).toFixed(1)}%;background:#f87171"></i>` : ''}</div></div>`;
+        const dc = r.dTh === null ? '' : `<div class="font-semibold tabular-nums ${upBad(r.dTh)}">${mTh(r.dTh)}</div>` +
+            `<div class="grid grid-cols-2 h-1.5 mt-1 rounded bg-slate-900/70 overflow-hidden"><div class="flex justify-end">${r.dTh < 0 ? `<i style="display:block;height:100%;width:${(Math.abs(r.dTh) / maxAbs * 100).toFixed(1)}%;background:#34d399"></i>` : ''}</div><div class="flex">${r.dTh > 0 ? `<i style="display:block;height:100%;width:${(Math.abs(r.dTh) / maxAbs * 100).toFixed(1)}%;background:#f87171"></i>` : ''}</div></div>`;
         const badge = r.con ? `<div class="mt-1"><span class="inline-block text-[10px] font-bold rounded px-1.5 py-0.5 border border-indigo-400/40 bg-indigo-400/10 text-indigo-200 max-w-full break-words">${escapeHtml(t.revConShort)} ${escapeHtml(r.con.w[0])}–${escapeHtml(r.con.w[1])}</span></div>` : (r.ut ? '' : `<div class="mt-1"><span class="inline-block text-[10px] font-bold rounded px-1.5 py-0.5 border border-amber-500/40 bg-amber-500/10 text-amber-300 max-w-full break-words">${escapeHtml(t.revNoOutput)}</span></div>`);
         const unitSpan = (s) => `<span class="text-[11px] text-slate-500">${s}</span>`;
         const dM = nB ? `<div class="text-[11px] tabular-nums ${N}">${fmtN(r.dMwh, 0, !roundsToZero(r.dMwh, 0))}</div>` : '';
@@ -1235,7 +1205,7 @@ function updateReviewTab() {
             `<div class="order-3 md:order-none col-span-2 md:col-span-3 md:col-start-2 md:row-start-1 grid grid-cols-3 gap-x-3">` +
               `<div><div class="text-sm tabular-nums text-slate-200">${fmtN(r.mwh, 0)} ${unitSpan('MWh')}</div>${dM}</div>` +
               `<div><div class="text-sm tabular-nums" style="color:${DATA_COLORS.efficiency}">${r.eff === null ? DASH : fmtN(r.eff, 1) + ' ' + unitSpan('%')}</div>${dEf}</div>` +
-              `<div><div class="text-sm tabular-nums text-amber-400">${r.srmc === null ? DASH : fmtN(r.srmc, 2) + ' ' + unitSpan('€/MWh')}</div></div>` +
+              `<div><div class="text-sm tabular-nums text-amber-400">${r.ut ? fmtN(r.th, 0) + ' ' + unitSpan('MWh th') : DASH}</div></div>` +
             `</div></div>`;
     }).join('');
     const more = document.getElementById('reviewMore');
@@ -1249,8 +1219,8 @@ function updateReviewTab() {
 // ==========================================
 // BOXES ΜΗΝΙΑΙΑΣ ΚΛΙΜΑΚΑΣ (D40): Μηνιαία ανάλυση και Περιορισμοί
 // ==========================================
-// Τα νούμερα (διάσπαση κόστους μήνα, επιστροφές, επίδραση περιορισμών) τα υπολόγισε το Python (data/review.json). Η σελίδα δείχνει, και υπολογίζει
-// μόνο μέσους όρους ΗΜΕΡΩΝ από τα οικονομικά που ήδη έχει (HGSIDA) και τον χάρτη παραγωγής από το ημερήσιο SCADA. Φορτώνονται ΜΟΝΟ όταν ανοίγει ένα από τα tabs.
+// Τα νούμερα (διάσπαση κατανάλωσης αερίου μήνα, επιστροφές, επίδραση περιορισμών) τα υπολόγισε το Python (data/review.json). Η σελίδα δείχνει, και υπολογίζει
+// μόνο μέσους όρους ΗΜΕΡΩΝ από τα ημερήσια μεγέθη που ήδη έχει και τον χάρτη παραγωγής από το ημερήσιο SCADA. Φορτώνονται ΜΟΝΟ όταν ανοίγει ένα από τα tabs.
 function reviewPrevMonth(m) { const [y, mm] = m.split('-').map(Number); return mm === 1 ? `${y - 1}-12` : `${y}-${String(mm - 1).padStart(2, '0')}`; }
 function boxGuard(tab, msgId, bodyId) {
     // Κοινός έλεγχος: επιστρέφει {t, month, mo} όταν υπάρχουν στοιχεία, αλλιώς δείχνει το κατάλληλο μήνυμα και επιστρέφει null
@@ -1277,22 +1247,17 @@ function updateMonthlyBoxes() {
     const g = boxGuard('ispScada', 'mbMsg', 'mbBody');
     if (!g) return;
     const { t, month, mo } = g, pm = reviewPrevMonth(month), po = reviewData.months[pm] || null;
-    // D43: ο ΠΡΩΤΟΣ μήνας του ιστορικού δεν έχει προηγούμενο: μία κάρτα πλήρους πλάτους «Ο μήνας σε αριθμούς» με μόνο τις τιμές του, και η κάρτα «τι κίνησε το κόστος» κρύβεται
+    // D43: ο ΠΡΩΤΟΣ μήνας του ιστορικού δεν έχει προηγούμενο: μία κάρτα πλήρους πλάτους «Ο μήνας σε αριθμούς» με μόνο τις τιμές του, και η κάρτα «τι κίνησε την κατανάλωση αερίου» κρύβεται
     const single = !po;
     document.getElementById('mbCmpCard').classList.toggle('lg:col-span-2', single);
     document.getElementById('mbFxCard').classList.toggle('hidden', single);
     document.getElementById('mbCmpTitle').textContent = single ? t.mbCmpTitleSingle : t.mbCmpTitle;
-    const hgMean = (m) => {
-        const v = (rawData.daily_economics || []).filter(e => parseDate(e.Ημερομηνία).startsWith(m)).map(e => e['HGSIDA (€/MWh)']).filter(x => x > 0);
-        return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
-    };
     const N = 'text-slate-400', G = 'text-emerald-400', R_ = 'text-rose-400';
     // --- Ο μήνας έναντι του προηγούμενου (ανά ημέρα, μέσος όρος)
     document.getElementById('mbCmpSub').textContent = po ? t.mbCmpSub.replace('{m}', fmtMonth(month)).replace('{n}', mo.n).replace('{p}', fmtMonth(pm)).replace('{q}', po.n) : t.mbCmpSubSingle.replace('{m}', fmtMonth(month)).replace('{n}', mo.n);
     const rows = [
-        [t.mbGas, mo.th_d / 1000, po ? po.th_d / 1000 : null, 1, 'pct', N], [t.mbCost, mo.cost_d / 1e6, po ? po.cost_d / 1e6 : null, 2, 'pct', 'up'],
-        [t.mbGen, mo.mwh_d / 1000, po ? po.mwh_d / 1000 : null, 1, 'pct', N], [t.mbEff, mo.eff, po ? po.eff : null, 1, 'pts', 'eff'],
-        [t.mbHg, hgMean(month), hgMean(pm), 2, 'pct', 'up'], [t.mbCo2, mo.tons_d, po ? po.tons_d : null, 0, 'pct', N]
+        [t.mbGas, mo.th_d / 1000, po ? po.th_d / 1000 : null, 1, 'pct', N], [t.mbGen, mo.mwh_d / 1000, po ? po.mwh_d / 1000 : null, 1, 'pct', N],
+        [t.mbEff, mo.eff, po ? po.eff : null, 1, 'pts', 'eff'], [t.mbCo2, mo.tons_d, po ? po.tons_d : null, 0, 'pct', N]
     ];
     const cmp = rows.map(([label, cur, prev, dec, kind, tone]) => {
         let ch = '–', cls = N;
@@ -1311,22 +1276,22 @@ function updateMonthlyBoxes() {
         ? `<div class="py-2.5 ${i ? 'border-t border-slate-700/60' : ''} flex justify-between items-baseline gap-3"><span class="text-sm text-slate-300">${escapeHtml(r.label)}</span><b class="text-base tabular-nums text-slate-100">${r.cur}</b></div>`
         : `<div class="py-2.5 ${i ? 'border-t border-slate-700/60' : ''}"><div class="flex justify-between items-baseline gap-3"><span class="text-sm text-slate-300">${escapeHtml(r.label)}</span><span class="text-sm tabular-nums ${r.cls}">${r.ch}</span></div><div class="mt-0.5 text-xs tabular-nums"><b class="text-base text-slate-100">${r.cur}</b> <span class="text-slate-500">· ${escapeHtml(fmtMonth(pm))}: ${r.prev}</span></div></div>`).join('') + `</div>`;
     document.getElementById('mbCmp').innerHTML = tbl + stack;
-    // --- Τι κίνησε το κόστος τον μήνα
+    // --- Τι κίνησε την κατανάλωση αερίου τον μήνα
     const fx = mo.vs_prev, fxEl = document.getElementById('mbFx'), fxSub = document.getElementById('mbFxSub'), fxNote = document.getElementById('mbFxNote');
     if (!fx || !po) { fxSub.textContent = ''; fxNote.textContent = ''; fxEl.innerHTML = `<p class="text-sm text-slate-400">${escapeHtml(t.mbNoPrev)}</p>`; }
     else {
-        const eur = (v) => `${fmtN(v / 1e6, 2, !roundsToZero(v / 1e6, 2))} ${t.revMEur}`;
-        fxSub.textContent = `${t.mbFxSub} (${fmtN(po.cost_d / 1e6, 2)} → ${fmtN(mo.cost_d / 1e6, 2)} ${t.revMEur})`;
-        const keys = ['vol', 'gas', 'co2', 'mix'], mx = Math.max(...keys.map(k => Math.abs(fx[k])), 1);
+        const gwh = (v) => `${fmtN(v / 1000, 2, !roundsToZero(v / 1000, 2))} ${t.revGWhTh}`;
+        fxSub.textContent = `${t.mbFxSub} (${fmtN(po.th_d / 1000, 1)} → ${fmtN(mo.th_d / 1000, 1)} ${t.revGWhTh})`;
+        const keys = ['vol', 'mix'], mx = Math.max(...keys.map(k => Math.abs(fx[k])), 1);
         const half = (v, left) => ((left ? v < 0 : v > 0) ? `<i style="display:block;height:100%;width:${(Math.abs(v) / mx * 100).toFixed(1)}%;background:${v < 0 ? '#34d399' : '#f87171'}"></i>` : '');
         fxEl.innerHTML = keys.map(k => {
-            const v = fx[k], cls = roundsToZero(v / 1e6, 2) ? N : (v > 0 ? R_ : G);
-            return `<div class="grid grid-cols-[1fr_auto] sm:grid-cols-[12rem_1fr_6.5rem] items-center gap-x-3 gap-y-1 py-1.5"><span class="text-sm text-slate-300">${escapeHtml(t.revFx[k])}</span><span class="text-right sm:order-3 text-sm font-bold tabular-nums ${cls}">${eur(v)}</span>` +
+            const v = fx[k], cls = roundsToZero(v / 1000, 2) ? N : (v > 0 ? R_ : G);
+            return `<div class="grid grid-cols-[1fr_auto] sm:grid-cols-[12rem_1fr_6.5rem] items-center gap-x-3 gap-y-1 py-1.5"><span class="text-sm text-slate-300">${escapeHtml(t.revFx[k])}</span><span class="text-right sm:order-3 text-sm font-bold tabular-nums ${cls}">${gwh(v)}</span>` +
                 `<div class="col-span-2 sm:col-span-1 sm:order-2 grid grid-cols-2 h-4 rounded bg-slate-900 overflow-hidden"><div class="flex justify-end">${half(v, true)}</div><div class="flex">${half(v, false)}</div></div></div>`;
-        }).join('') + `<div class="flex justify-between items-baseline gap-3 mt-3 pt-3 border-t border-dashed border-slate-600 text-sm text-slate-400"><span>${escapeHtml(t.mbFxTotal)}</span><b class="text-base tabular-nums whitespace-nowrap ${fx.total > 0 ? R_ : G}">${eur(fx.total)}</b></div>`;
-        const ph = (k, v) => (Math.abs(v) < REVIEW_NEUTRAL_EUR ? t.revPh[k][2] : t.revPh[k][v < 0 ? 0 : 1]);
+        }).join('') + `<div class="flex justify-between items-baseline gap-3 mt-3 pt-3 border-t border-dashed border-slate-600 text-sm text-slate-400"><span>${escapeHtml(t.mbFxTotal)}</span><b class="text-base tabular-nums whitespace-nowrap ${fx.total > 0 ? R_ : G}">${gwh(fx.total)}</b></div>`;
+        const ph = (k, v) => (Math.abs(v) < REVIEW_NEUTRAL_GAS ? t.revPh[k][2] : t.revPh[k][v < 0 ? 0 : 1]);
         const rk = keys.map(k => ({ k, v: fx[k] })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-        fxNote.textContent = t.mbFxNote.replace('{f}', ph(rk[0].k, rk[0].v)).replace('{v}', eur(rk[0].v)).replace('{g}', ph(rk[1].k, rk[1].v)).replace('{w}', eur(rk[1].v));
+        fxNote.textContent = t.mbFxNote.replace('{f}', ph(rk[0].k, rk[0].v)).replace('{v}', gwh(rk[0].v)).replace('{g}', ph(rk[1].k, rk[1].v)).replace('{w}', gwh(rk[1].v));
     }
     // --- Διαθεσιμότητα μονάδων: ημερήσια παραγωγή SCADA ανά μονάδα και ημέρα του μήνα
     const mwh = {}, days = new Set();
@@ -1375,21 +1340,21 @@ function updateSurplusBoxes() {
     if (!cons.length) { kpis.innerHTML = ''; note.textContent = ''; table.innerHTML = `<p class="text-sm text-slate-400">${escapeHtml(t.cbNone)}</p>`; return; }
     const sum = (k) => cons.reduce((s, r) => s + (r[k] || 0), 0);
     const kp = (label, val, unit, color) => `<div class="rounded-lg border border-slate-700/70 bg-slate-900/40 p-3"><div class="text-[11px] text-slate-400">${escapeHtml(label)}</div><div class="mt-1 flex items-baseline gap-1"><span class="text-xl sm:text-2xl font-bold tabular-nums" style="color:${color}">${val}</span><span class="text-xs text-slate-500">${escapeHtml(unit)}</span></div></div>`;
-    kpis.innerHTML = kp(t.cbKGen, fmtN(sum('mwh') / 1000, 1), 'GWh', '#fb923c') + kp(t.cbKGas, fmtN(sum('xth') / 1000, 1), t.cbKGasUnit, '#fbbf24') + kp(t.cbKVal, fmtN(sum('xeur') / 1000, 0), t.revKEur, '#fb7185');
+    kpis.innerHTML = kp(t.cbKGen, fmtN(sum('mwh') / 1000, 1), 'GWh', '#fb923c') + kp(t.cbKGas, fmtN(sum('xth') / 1000, 1), t.cbKGasUnit, '#fbbf24');
     note.textContent = t.cbNote;
     const dEff = (r) => (r.ei !== null && r.eo !== null ? r.ei - r.eo : null);
     const dTxt = (r) => { const d = dEff(r); return d === null ? DASH : fmtN(d, 1, !roundsToZero(d, 1)); };
     const dCls = (r) => { const d = dEff(r); return d === null || roundsToZero(d, 1) ? 'text-slate-400' : (d > 0 ? 'text-emerald-400' : 'text-rose-400'); };
     const pair = (a, b, dec) => `${a === null ? DASH : fmtN(a, dec)} <span class="text-slate-500">/ ${b === null ? DASH : fmtN(b, dec)}</span>`;
     const col = (r) => (CLASS_STYLE[getUnitMetadata(r.u).order] || CLASS_STYLE[3]).hex;
-    const head = [t.cbColUnit, t.cbColDays, t.cbColMwh, t.cbColShare, t.cbColLoad, t.cbColEff, t.cbColDelta, t.cbColGas, t.cbColVal];
+    const head = [t.cbColUnit, t.cbColDays, t.cbColMwh, t.cbColShare, t.cbColLoad, t.cbColEff, t.cbColDelta, t.cbColGas];
     const desk = `<div class="hidden md:block overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-[11px] text-slate-500">${head.map((h, i) => `<th class="py-1.5 px-2 font-semibold ${i ? 'text-right' : 'text-left'}">${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>` +
-        cons.map(r => `<tr class="border-t border-slate-700/60"><td class="py-2 px-2 font-bold" style="color:${col(r)}">${escapeHtml(getShortUnitName(r.u))}</td><td class="py-2 px-2 text-right tabular-nums">${fmtN(r.days, 0)}</td><td class="py-2 px-2 text-right tabular-nums">${fmtN(r.mwh, 0)}</td><td class="py-2 px-2 text-right tabular-nums">${r.share === null ? DASH : fmtN(r.share, 0) + '%'}</td><td class="py-2 px-2 text-right tabular-nums">${pair(r.li, r.lo, 0)}</td><td class="py-2 px-2 text-right tabular-nums">${pair(r.ei, r.eo, 1)}%</td><td class="py-2 px-2 text-right tabular-nums font-semibold ${dCls(r)}">${dTxt(r)}</td><td class="py-2 px-2 text-right tabular-nums">${fmtN(r.xth / 1000, 2)}</td><td class="py-2 px-2 text-right tabular-nums">${fmtN(r.xeur / 1000, 0)}</td></tr>`).join('') + `</tbody></table></div>`;
+        cons.map(r => `<tr class="border-t border-slate-700/60"><td class="py-2 px-2 font-bold" style="color:${col(r)}">${escapeHtml(getShortUnitName(r.u))}</td><td class="py-2 px-2 text-right tabular-nums">${fmtN(r.days, 0)}</td><td class="py-2 px-2 text-right tabular-nums">${fmtN(r.mwh, 0)}</td><td class="py-2 px-2 text-right tabular-nums">${r.share === null ? DASH : fmtN(r.share, 0) + '%'}</td><td class="py-2 px-2 text-right tabular-nums">${pair(r.li, r.lo, 0)}</td><td class="py-2 px-2 text-right tabular-nums">${pair(r.ei, r.eo, 1)}%</td><td class="py-2 px-2 text-right tabular-nums font-semibold ${dCls(r)}">${dTxt(r)}</td><td class="py-2 px-2 text-right tabular-nums">${fmtN(r.xth / 1000, 2)}</td></tr>`).join('') + `</tbody></table></div>`;
     const cards = `<div class="md:hidden space-y-2">` + cons.map(r => `<div class="rounded-lg border border-slate-700/60 px-3 py-2.5" style="border-left:3px solid ${col(r)}; background:${col(r)}14"><div class="flex items-baseline justify-between gap-3"><div class="font-bold text-slate-200">${escapeHtml(getShortUnitName(r.u))} <span class="text-[11px] font-normal text-slate-500">${fmtN(r.days, 0)} ${escapeHtml(t.revDays)} · ${fmtN(r.h, 0)} ${escapeHtml(t.cbHoursShort)}</span></div><div class="font-semibold tabular-nums ${dCls(r)}">${dTxt(r)} ${escapeHtml(t.revPts)}</div></div>` +
         `<div class="grid grid-cols-2 gap-x-4 gap-y-1.5 mt-2 text-xs"><div><div class="text-[10px] text-slate-500">${escapeHtml(t.cbColMwh)}</div><div class="tabular-nums text-slate-200">${fmtN(r.mwh, 0)} <span class="text-slate-500">(${r.share === null ? DASH : fmtN(r.share, 0) + '%'})</span></div></div>` +
         `<div><div class="text-[10px] text-slate-500">${escapeHtml(t.cbColLoad)}</div><div class="tabular-nums text-slate-200">${pair(r.li, r.lo, 0)}</div></div>` +
         `<div><div class="text-[10px] text-slate-500">${escapeHtml(t.cbColEff)}</div><div class="tabular-nums text-slate-200">${pair(r.ei, r.eo, 1)}%</div></div>` +
-        `<div><div class="text-[10px] text-slate-500">${escapeHtml(t.cbColGas)} · ${escapeHtml(t.cbColVal)}</div><div class="tabular-nums text-slate-200">${fmtN(r.xth / 1000, 2)} · ${fmtN(r.xeur / 1000, 0)}</div></div></div></div>`).join('') + `</div>`;
+        `<div><div class="text-[10px] text-slate-500">${escapeHtml(t.cbColGas)}</div><div class="tabular-nums text-slate-200">${fmtN(r.xth / 1000, 2)}</div></div></div></div>`).join('') + `</div>`;
     table.innerHTML = desk + cards;
 }
 
