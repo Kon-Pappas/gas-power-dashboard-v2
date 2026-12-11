@@ -147,6 +147,25 @@ const i18n = {
         lblGasTh: "Gas consumption",
         ttlEcoTable: "Daily gas use and efficiency per unit",
         subEcoTable: "Gas use = MWh ÷ modelled efficiency; CO2 = MWh × modelled emission factor, both interpolated hourly from the load. The page shows no prices or costs.",
+        ttlHeat: "Hourly operation map",
+        subHeat: "Each square is one hour of one unit, with its output in MWh written inside: the brighter, the higher the load as a share of the unit's maximum. Raw hourly SCADA output, no modelled values.",
+        subHeatPhone: "The numbers are the load as % of the unit's maximum.",
+        btnHeatShow: "Show",
+        btnHeatHide: "Hide",
+        heatNone: "There are no hourly data for this day.",
+        heatErr: "The hourly file could not be loaded.",
+        heatLoading: "Loading the hourly map…",
+        heatAria: "Hourly load of each gas unit, as a share of its maximum",
+        heatFleet: "Fleet",
+        heatFleetNote: "The orange row is the fleet's total output in each hour (MWh); the last column is the day total of each row, matching the table above.",
+        heatDayTotal: "Total",
+        heatOffAll: "Off all day: {units}.",
+        heatLegLow: "Low load", heatLegFull: "Full load", heatLegBelow: "Below technical minimum", heatLegOff: "Off",
+        heatLegCons: "ISP constraint", heatLegStart: "Start", heatLegStop: "Stop",
+        heatConsLine: "ISP constraint: {units}.",
+        heatConsItem: "{unit}, hours {hours}",
+        heatConsNote: "The MWh are the unit's SCADA output in the constraint hours (constraint-driven generation, the same figure as in the Generic constraints & surplus tab).",
+        heatTip: "{unit} · hour {h} · {mw} MW ({pct}% of max)",
         thUnit: "Unit",
         thOutput: "Output (MWh)",
         thEff: "Efficiency",
@@ -268,6 +287,7 @@ const i18n = {
                 <li><strong class="text-slate-200">Efficiency:</strong> not a nameplate figure but the day's effective efficiency = MWh ÷ gas energy used. It follows from the hourly model above, so it depends on how heavily the units were loaded.</li>
                 <li><strong class="text-slate-200">The numbers on the page:</strong> gas generation (MWh) is the day's SCADA total; gas consumption (MWh thermal) and CO2 emissions (t) are modelled as above; fleet efficiency (%) is the total MWh over the total gas energy used.</li>
                 <li><strong class="text-slate-200">Table:</strong> per unit — output (MWh, from SCADA), effective efficiency, gas used (MWh thermal) and CO2 emissions (t).</li>
+                <li><strong class="text-slate-200">Hourly operation map:</strong> below the table, one row per unit and one square per hour of the selected day, shaded by the hour's SCADA output as a share of the unit's assumed maximum (the same maximum the model above uses; the numbers can slightly exceed 100% where a unit ran above that assumed figure). Hatched squares are below the assumed technical minimum, white edges mark a start or a stop, and a red frame marks an hour in which the ISP lists the unit under a generic constraint. These are raw SCADA hours, not modelled values; the numbers inside the squares are the hour's MWh, the orange row is the fleet's total output per hour and the last column is each row's day total. The first and last hour of a day show no start or stop, because the neighbouring day is not known there.</li>
             </ul>
 
             <h3 data-sec="monthly" class="mt-4 mb-2 text-xs font-bold text-acc-400">Monthly analytics</h3>
@@ -424,6 +444,25 @@ const i18n = {
         lblGasTh: "Κατανάλωση αερίου",
         ttlEcoTable: "Ημερήσια χρήση αερίου και απόδοση ανά μονάδα",
         subEcoTable: "Χρήση αερίου = MWh ÷ μοντελοποιημένη απόδοση· CO2 = MWh × μοντελοποιημένος συντελεστής εκπομπών, με ωριαία παρεμβολή του φορτίου. Η σελίδα δεν δείχνει τιμές ή κόστη.",
+        ttlHeat: "Ωριαίος χάρτης λειτουργίας",
+        subHeat: "Κάθε τετράγωνο είναι μία ώρα μίας μονάδας, με την παραγωγή της σε MWh γραμμένη μέσα: όσο πιο φωτεινό, τόσο μεγαλύτερο το φορτίο ως ποσοστό του μέγιστου της μονάδας. Ωμή ωριαία παραγωγή SCADA, χωρίς μοντελοποιημένα μεγέθη.",
+        subHeatPhone: "Τα νούμερα είναι το φορτίο ως % του μέγιστου της μονάδας.",
+        btnHeatShow: "Εμφάνιση",
+        btnHeatHide: "Απόκρυψη",
+        heatNone: "Δεν υπάρχουν ωριαία στοιχεία για αυτή την ημέρα.",
+        heatErr: "Δεν φορτώθηκε το αρχείο των ωριαίων στοιχείων.",
+        heatLoading: "Φορτώνει ο ωριαίος χάρτης…",
+        heatAria: "Ωριαίο φορτίο κάθε μονάδας αερίου, ως ποσοστό του μέγιστου της",
+        heatFleet: "Στόλος",
+        heatFleetNote: "Η πορτοκαλί γραμμή είναι η συνολική παραγωγή του στόλου σε κάθε ώρα (MWh)· η τελευταία στήλη είναι το σύνολο ημέρας κάθε γραμμής, όπως στον πίνακα παραπάνω.",
+        heatDayTotal: "Σύνολο",
+        heatOffAll: "Εκτός όλη την ημέρα: {units}.",
+        heatLegLow: "Χαμηλό φορτίο", heatLegFull: "Πλήρες φορτίο", heatLegBelow: "Κάτω από το τεχνικό ελάχιστο", heatLegOff: "Εκτός",
+        heatLegCons: "Περιορισμός ISP", heatLegStart: "Έναρξη", heatLegStop: "Παύση",
+        heatConsLine: "Περιορισμός ISP: {units}.",
+        heatConsItem: "{unit}, ώρες {hours}",
+        heatConsNote: "Τα MWh είναι η παραγωγή SCADA της μονάδας στις ώρες του περιορισμού (παραγωγή λόγω περιορισμών, το ίδιο μέγεθος με το tab «Περιορισμοί & πλεόνασμα»).",
+        heatTip: "{unit} · ώρα {h} · {mw} MW ({pct}% του μέγιστου)",
         thUnit: "Μονάδα",
         thOutput: "Παραγωγή (MWh)",
         thEff: "Απόδοση",
@@ -545,6 +584,7 @@ const i18n = {
                 <li><strong class="text-slate-200">Απόδοση:</strong> δεν είναι ονομαστική τιμή αλλά η ενεργός απόδοση της ημέρας = MWh ÷ ενέργεια αερίου που χρησιμοποιήθηκε. Προκύπτει από το ωριαίο μοντέλο παραπάνω, γι' αυτό εξαρτάται από το πόσο φορτισμένες δούλεψαν οι μονάδες.</li>
                 <li><strong class="text-slate-200">Τα νούμερα της σελίδας:</strong> παραγωγή αερίου (MWh) είναι το σύνολο SCADA της ημέρας· κατανάλωση αερίου (MWh θερμικά) και εκπομπές CO2 (t) είναι μοντελοποιημένα όπως παραπάνω· απόδοση στόλου (%) είναι τα συνολικά MWh προς τη συνολική ενέργεια αερίου που χρησιμοποιήθηκε.</li>
                 <li><strong class="text-slate-200">Πίνακας:</strong> ανά μονάδα: παραγωγή (MWh από SCADA), ενεργός απόδοση, αέριο που χρησιμοποιήθηκε (MWh θερμικά) και εκπομπές CO2 (t).</li>
+                <li><strong class="text-slate-200">Ωριαίος χάρτης λειτουργίας:</strong> κάτω από τον πίνακα, μία γραμμή ανά μονάδα και ένα τετράγωνο ανά ώρα της επιλεγμένης ημέρας, με απόχρωση ανάλογη της παραγωγής SCADA της ώρας ως ποσοστού του υποτιθέμενου μέγιστου της μονάδας (το ίδιο μέγιστο που χρησιμοποιεί το μοντέλο παραπάνω· τα νούμερα μπορεί να ξεπερνούν ελαφρά το 100% όταν μια μονάδα λειτούργησε πάνω από αυτό το υποτιθέμενο μέγεθος). Τα γραμμωτά τετράγωνα είναι κάτω από το υποτιθέμενο τεχνικό ελάχιστο, οι λευκές άκρες δείχνουν έναρξη ή παύση και το κόκκινο πλαίσιο μια ώρα που το ISP βάζει τη μονάδα σε generic constraint. Είναι ωμές ώρες SCADA, όχι μοντελοποιημένες τιμές· τα νούμερα μέσα στα τετράγωνα είναι τα MWh της ώρας, η πορτοκαλί γραμμή είναι η συνολική παραγωγή του στόλου ανά ώρα και η τελευταία στήλη το σύνολο ημέρας κάθε γραμμής. Η πρώτη και η τελευταία ώρα της ημέρας δεν δείχνουν έναρξη ή παύση, γιατί εκεί δεν ξέρουμε τη διπλανή ημέρα.</li>
             </ul>
 
             <h3 data-sec="monthly" class="mt-4 mb-2 text-xs font-bold text-acc-400">Μηνιαία ανάλυση</h3>
@@ -860,6 +900,17 @@ async function ensureMonths(list) {
         .finally(() => { delete monthInflight[m]; }))));
     rebuildRawData();
     return true;
+}
+
+// D55: τα ωριαία MW του «Ωριαίου χάρτη λειτουργίας» ζουν σε δικά τους αρχεία ανά μήνα (data/hourly/YYYY-MM.json) και φορτώνουν ΜΟΝΟ όταν
+// ανοίγει ο χάρτης· το manifest λέει ποιοι μήνες έχουν αρχείο. null = δεν υπάρχει αρχείο για τον μήνα· σφάλμα δικτύου = εξαίρεση (δεν κρατιέται).
+const hourlyCache = {}, hourlyInflight = {};
+async function loadHourlyMonth(month) {
+    if (!histManifest || !Array.isArray(histManifest.hourly_months) || !histManifest.hourly_months.includes(month)) return null;
+    if (hourlyCache[month]) return hourlyCache[month];
+    return hourlyInflight[month] || (hourlyInflight[month] = getJSON(`data/hourly/${month}.json`, { cache: 'no-cache' })
+        .then((part) => { hourlyCache[month] = part; return part; })
+        .finally(() => { delete hourlyInflight[month]; }));
 }
 
 // Οι μήνες που χρειάζονται για μια ημέρα (η ανασκόπηση συγκρίνει με τις 30 προηγούμενες ημέρες) και για έναν μήνα (και ο προηγούμενος)

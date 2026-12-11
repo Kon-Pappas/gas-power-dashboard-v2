@@ -736,6 +736,104 @@ function updateEconomicsTab() {
             cards.appendChild(card);
         }
     });
+    renderHeatmap(selectedDate, sortedUnits);
+}
+
+// ==========================================
+// ΩΡΙΑΙΟΣ ΧΑΡΤΗΣ ΛΕΙΤΟΥΡΓΙΑΣ (D55) -- tab «Ημερήσια απόδοση», κάτω από τον πίνακα
+// ==========================================
+// Ωμά ωριαία MW του SCADA (data/hourly/YYYY-MM.json), ΟΧΙ μοντελοποιημένα μεγέθη: κάθε τετράγωνο = μία ώρα μίας μονάδας, απόχρωση =
+// φορτίο ως ποσοστό του pmax (manifest.unit_specs, ίδιο με το μοντέλο). Desktop: μονάδες σε γραμμές, ώρες σε στήλες, tooltip.
+// Κινητό (<768 px): ΑΝΑΣΤΡΟΦΗ (ώρες κάθετα, μονάδες οριζόντια) με το % γραμμένο μέσα στο κελί, γιατί το δάχτυλο δεν κάνει hover· κρύβεται
+// πίσω από κουμπί και δεν φορτώνει αρχείο μέχρι να ανοίξει, ώστε το tab να μη μακραίνει.
+let heatOpen = false, heatSeq = 0, heatArgs = null, heatMqBound = false;
+function heatRuns(hours) {            // [10,11,12,14] -> "10–12, 14"
+    const out = []; let a = null, b = null;
+    [...hours].sort((x, y) => x - y).forEach(h => {
+        if (a === null) { a = b = h; } else if (h === b + 1) { b = h; } else { out.push(a === b ? `${a}` : `${a}–${b}`); a = b = h; }
+    });
+    if (a !== null) out.push(a === b ? `${a}` : `${a}–${b}`);
+    return out.join(', ');
+}
+async function renderHeatmap(day, units) {
+    const T = i18n[currentLang], seq = ++heatSeq;
+    const body = document.getElementById('heatBody'), wrap = document.getElementById('heatWrap'), msg = document.getElementById('heatMsg'), btn = document.getElementById('heatToggle');
+    if (!body || !wrap || !msg || !btn) return;
+    heatArgs = { day, units };
+    const mq = window.matchMedia('(min-width: 768px)');
+    if (!heatMqBound) { heatMqBound = true; mq.addEventListener('change', () => { if (heatArgs) renderHeatmap(heatArgs.day, heatArgs.units); }); }
+    const sync = () => { btn.textContent = heatOpen ? T.btnHeatHide : T.btnHeatShow; btn.setAttribute('aria-expanded', String(heatOpen)); body.classList.toggle('hidden', !heatOpen); };
+    sync();
+    btn.onclick = () => { heatOpen = !heatOpen; renderHeatmap(heatArgs.day, heatArgs.units); };
+    const say = (text) => { wrap.innerHTML = ''; msg.textContent = text; msg.classList.remove('hidden'); };
+    if (!mq.matches && !heatOpen) { wrap.innerHTML = ''; msg.classList.add('hidden'); return; }   // κινητό και κλειστός: κανένα αρχείο
+    say(T.heatLoading);
+    let part;
+    try { part = await loadHourlyMonth(day.slice(0, 7)); }
+    catch (e) { console.warn('Αποτυχία φόρτωσης ωριαίων:', e); if (seq === heatSeq) say(T.heatErr); return; }
+    if (seq !== heatSeq) return;                                                                      // άλλαξε ημέρα/γλώσσα στο μεταξύ
+    const D = part && part[day];
+    if (!D || !D.u || !Object.keys(D.u).length) { say(T.heatNone); return; }
+    msg.classList.add('hidden');
+
+    const n = D.n, specs = (histManifest && histManifest.unit_specs) || {}, consSet = (key) => new Set((D.c && D.c[key]) || []);
+    const tableKeys = units.map(u => u["Μονάδα"]).filter(k => D.u[k]);
+    const extra = Object.keys(D.u).filter(k => !tableKeys.includes(k) && D.u[k].some(v => v > 1))
+        .sort((a, b) => getUnitMetadata(a).order - getUnitMetadata(b).order);
+    const keys = [...tableKeys, ...extra];
+    const offAll = Object.keys(D.u).filter(k => !keys.includes(k)).map(k => getShortUnitName(getCanonicalUnitName(k)));
+    const [R, G, B] = [96, 165, 250];                                                                // accent του tab (ACCENT 400)
+    const RED = DATA_COLORS.constraints, ORANGE = DATA_COLORS.generation;
+    const info = keys.map(k => {
+        const vals = D.u[k], sp = specs[k] || { p_min: 0, p_max: Math.max(...vals, 1) };
+        return { key: k, vals, pmin: sp.p_min, pmax: sp.p_max, cons: consSet(k), name: getShortUnitName(getCanonicalUnitName(k)),
+                 hex: (CLASS_STYLE[getUnitMetadata(k).order] || CLASS_STYLE[3]).hex };
+    });
+    const look = (u, i) => {
+        const v = u.vals[i], on = v > 1, f = Math.max(0, Math.min(1, v / u.pmax)), prev = i > 0 ? u.vals[i - 1] : v, next = i < n - 1 ? u.vals[i + 1] : v;
+        return { v, on, pct: Math.round(100 * v / u.pmax), f, below: on && v < u.pmin, start: on && !(prev > 1), stop: on && !(next > 1), cons: u.cons.has(i + 1),
+                 bg: on ? `rgba(${R},${G},${B},${(0.22 + 0.78 * f).toFixed(2)})` : 'rgba(148,163,184,.07)' };
+    };
+    const HATCH = 'background-image:repeating-linear-gradient(135deg,rgba(11,18,32,.55) 0 2px,transparent 2px 5px);';
+    const tip = (u, i, c) => T.heatTip.replace('{unit}', u.name).replace('{h}', String(i + 1)).replace('{mw}', fmtN(c.v, 0)).replace('{pct}', String(c.pct));
+    const sw = (bg, extra = '') => `<i style="display:inline-block;width:14px;height:12px;border-radius:2px;background:${bg};${extra};vertical-align:-2px;margin-right:6px"></i>`;
+
+    // Desktop: μονάδες ως γραμμές, MWh μέσα στο κελί, στήλη «Σύνολο ημέρας» στα δεξιά (ίδιο με τον πίνακα)
+    const tot = Array.from({ length: n }, (_, i) => Object.values(D.u).reduce((a, vals) => a + (vals[i] || 0), 0)), mx = Math.max(...tot, 1);
+    const compact = wrap.clientWidth > 0 && wrap.clientWidth < 900, FS = compact ? 9 : 10;                 // στενό desktop/tablet: μικρότερη γραμματοσειρά και στήλες
+    const num = (v) => String(Math.round(v));                                                          // χωρίς διαχωριστικό χιλιάδων: χωράει στο στενό κελί
+    const TOTSTYLE = `font-size:${compact ? 10 : 11}px;font-weight:700;text-align:right;padding-right:2px;font-variant-numeric:tabular-nums;`;
+    const dRows = info.map(u => `<div style="display:contents"><div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#e2e8f0;white-space:nowrap;overflow:hidden"><i style="width:3px;height:18px;background:${u.hex};border-radius:2px;flex:none"></i>${u.name}</div>${
+        u.vals.map((_, i) => { const c = look(u, i);
+            const e = (c.below ? HATCH : '') + (c.start ? 'box-shadow:inset 2px 0 0 #fff;' : '') + (c.stop ? 'border-right:2px solid #fff;' : '') + (c.cons ? `outline:2px solid ${RED};outline-offset:-2px;` : '');
+            const col = c.on ? (c.f > 0.62 ? '#06202f' : '#e2e8f0') : '#64748b';
+            return `<div title="${tip(u, i, c)}" style="height:24px;display:flex;align-items:center;justify-content:center;font-size:${FS}px;font-weight:600;letter-spacing:-.3px;font-variant-numeric:tabular-nums;color:${col};background:${c.bg};${e}border-radius:2px;overflow:hidden">${c.on ? num(c.v) : ''}</div>`; }).join('')}<div style="${TOTSTYLE}color:#e2e8f0">${num(u.vals.reduce((a, v) => a + v, 0))}</div></div>`).join('');
+    const dAxis = `<div style="display:contents"><div></div>${Array.from({ length: n }, (_, i) => `<div style="font-size:10px;color:#64748b;text-align:center">${i % 3 === 0 ? String(i + 1).padStart(2, '0') : ''}</div>`).join('')}<div style="font-size:10px;color:#64748b;text-align:right;padding-right:2px;white-space:nowrap">${T.heatDayTotal}</div></div>`;
+    const dFleet = `<div style="display:contents"><div style="font-size:12px;font-weight:700;color:#cbd5e1">${T.heatFleet}</div>${tot.map(v => `<div title="${num(v)} MWh" style="height:24px;display:flex;align-items:center;justify-content:center;font-size:${compact ? 8 : FS}px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums;color:${v / mx > 0.55 ? '#2a1303' : '#fed7aa'};background:${ORANGE}${Math.round(255 * (0.18 + 0.82 * v / mx)).toString(16).padStart(2, '0')};border-radius:2px;overflow:hidden">${v > 1 ? num(v) : ''}</div>`).join('')}<div style="${TOTSTYLE}color:${ORANGE}">${num(tot.reduce((a, v) => a + v, 0))}</div></div>`;
+    const desktop = `<div class="hidden md:block"><div role="img" aria-label="${T.heatAria}" style="display:grid;grid-template-columns:${compact ? 84 : 120}px repeat(${n},minmax(0,1fr)) ${compact ? 46 : 64}px;gap:3px;align-items:center">${dRows}${dFleet}${dAxis}</div></div>`;
+
+    // Κινητό: ώρες κάθετα, μονάδες οριζόντια, % μέσα στο κελί
+    const pHead = `<div style="display:contents"><div></div>${info.map(u => `<div style="height:64px;display:flex;align-items:flex-end;justify-content:center"><span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;font-weight:600;color:#e2e8f0;white-space:nowrap;border-right:3px solid ${u.hex};padding-right:4px">${u.name}</span></div>`).join('')}</div>`;
+    const pBody = Array.from({ length: n }, (_, i) => `<div style="display:contents"><div style="font-size:10px;color:#64748b;text-align:right;padding-right:4px">${String(i + 1).padStart(2, '0')}</div>${info.map(u => {
+        const c = look(u, i);
+        const e = (c.below ? HATCH : '') + (c.start ? 'box-shadow:inset 0 2px 0 #fff;' : '') + (c.stop ? 'border-bottom:2px solid #fff;' : '') + (c.cons ? `outline:2px solid ${RED};outline-offset:-2px;` : '');
+        return `<div style="height:21px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:${c.on ? (c.f > 0.62 ? '#06202f' : '#e2e8f0') : '#64748b'};background:${c.bg};${e}border-radius:2px">${c.on ? c.pct : ''}</div>`; }).join('')}</div>`).join('');
+    const phone = `<div class="md:hidden"><div role="img" aria-label="${T.heatAria}" style="display:grid;grid-template-columns:22px repeat(${info.length},minmax(0,1fr));gap:2px;align-items:center">${pHead}${pBody}</div></div>`;
+
+    // Περιορισμοί ISP της ημέρας (τα MWh είναι τα ίδια με το tab «Περιορισμοί & πλεόνασμα»)
+    const consItems = info.filter(u => u.cons.size).map(u => {
+        const row = Array.isArray(rawData.constrained) ? rawData.constrained.find(r => r.Date === day && r.Unit === u.key) : null;
+        return T.heatConsItem.replace('{unit}', u.name).replace('{hours}', heatRuns(u.cons)) + (row && typeof row.MWh === 'number' ? `, ${fmtN(row.MWh, 0)} MWh` : '');
+    });
+    const consBox = consItems.length ? `<div style="margin-top:12px;padding:10px 12px;border-radius:8px;border:1px solid ${RED}66;background:${RED}14;font-size:12px;color:#e2e8f0;line-height:1.5"><b style="color:${RED}">${T.heatConsLine.replace('{units}', '</b>' + consItems.join('; '))}<br><span style="color:#94a3b8">${T.heatConsNote}</span></div>` : '';
+    const legend = `<div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:11px;color:#94a3b8">
+        <span>${sw(`rgba(${R},${G},${B},.25)`)}${T.heatLegLow}</span><span>${sw(`rgba(${R},${G},${B},1)`)}${T.heatLegFull}</span>
+        <span>${sw(`rgba(${R},${G},${B},.5)`, HATCH)}${T.heatLegBelow}</span><span>${sw('rgba(148,163,184,.07)', 'border:1px solid rgba(148,163,184,.25)')}${T.heatLegOff}</span>
+        <span>${sw('transparent', `outline:2px solid ${RED};outline-offset:-2px`)}${T.heatLegCons}</span>
+        <span class="hidden md:inline">${sw(`rgba(${R},${G},${B},.8)`, 'box-shadow:inset 2px 0 0 #fff')}${T.heatLegStart} · ${sw(`rgba(${R},${G},${B},.8)`, 'border-right:2px solid #fff')}${T.heatLegStop}</span>
+        <span class="md:hidden">${sw(`rgba(${R},${G},${B},.8)`, 'box-shadow:inset 0 2px 0 #fff')}${T.heatLegStart} · ${sw(`rgba(${R},${G},${B},.8)`, 'border-bottom:2px solid #fff')}${T.heatLegStop}</span></div>`;
+    const foot = `<div style="font-size:11px;color:#64748b;margin-top:8px"><span class="hidden md:inline">${T.heatFleetNote} </span>${offAll.length ? T.heatOffAll.replace('{units}', offAll.join(', ')) : ''}</div>`;
+    wrap.innerHTML = desktop + phone + consBox + legend + foot;
 }
 
 // ==========================================

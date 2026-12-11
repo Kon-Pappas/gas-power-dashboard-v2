@@ -28,6 +28,8 @@ META_FILE = 'data/meta.json'
 HOURLY_FILE = 'data/scada_hourly.json'
 # D36: δικά μας παράγωγα για την Ανασκόπηση ημέρας (διάσπαση κόστους, διακοπές/επιστροφές, επίδραση περιορισμών)· ΚΑΜΙΑ τιμή τρίτου (K33, K34).
 REVIEW_FILE = 'data/review.json'
+# D55: ωμά ωριαία MW ανά μονάδα, ΜΟΝΟ για τον «Ωριαίο χάρτη λειτουργίας» (δικό μας παράγωγο του SCADA)· αρχείο ανά μήνα, φορτώνει όταν ανοίγει ο χάρτης.
+HOURLY_DIR = 'data/hourly'
 KEEP_HOURLY_DAYS = 14
 ADMIE_API_URL = "https://www.admie.gr/getOperationMarketFile"
 TZ = pytz.timezone('Europe/Athens')
@@ -680,6 +682,9 @@ def save_db(d):
     manifest = {"version": 2, "months": sorted(by_month), "days": days}
     manifest["thermal_efficiency"] = d.get("thermal_efficiency", [])
     manifest["day_status"] = sorted(d.get("day_status", []), key=lambda r: r.get("Ημερομηνία", ""))
+    # D55: ποιοι μήνες έχουν ωριαία αρχεία (η σελίδα δεν ζητά αρχείο που δεν υπάρχει) και οι προδιαγραφές pmin/pmax για τα ποσοστά φορτίου
+    manifest["hourly_months"] = sorted(n[:-5] for n in os.listdir(HOURLY_DIR) if n.endswith(".json")) if os.path.isdir(HOURLY_DIR) else []
+    manifest["unit_specs"] = {u: {"p_min": sp["p_min"], "p_max": sp["p_max"]} for u, sp in PLANT_SPECS.items()}
     _write_if_changed(MANIFEST_FILE, manifest, separators=sep)
     for name in os.listdir(MONTHS_DIR):          # μήνας που άδειασε δεν πρέπει να μένει ορφανός
         if name.endswith(".json") and name[:-5] not in by_month:
@@ -1060,6 +1065,41 @@ def restore_keys(date_str, snap, keys):
         else:
             db[k] = rest
 
+def write_hourly_months():
+    """D55: γράφει data/hourly/YYYY-MM.json = {ημέρα: {"n": ώρες της ημέρας, "u": {μονάδα: [MW ανά ώρα, ακέραιοι]}, "c": {μονάδα: [ώρες σε περιορισμό ISP]}}}. Παίρνει ΟΛΕΣ τις ημέρες που
+    έχει στη μνήμη το `hourly` (14 ημέρες στο καθημερινό τρέξιμο, όλο το εύρος σε backfill) και αντικαθιστά μόνο αυτές· οι παλιότερες ημέρες του μήνα μένουν.
+    Αποθηκεύεται το ωμό MW (όχι ποσοστό): τα pmin/pmax ζουν στο manifest, άρα μια διόρθωση προδιαγραφής δεν θέλει νέο backfill. Γράφει μόνο αν κάτι άλλαξε."""
+    new = defaultdict(dict)
+    for r in hourly:
+        d, u = r.get("Ημερομηνία"), r.get("Μονάδα Φ.Α.")
+        if not isinstance(d, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) or not u or u == "TOTAL GAS UNITS":
+            continue
+        n = sum(1 for k in r if re.fullmatch(r"\d{2}:00", k))
+        if n not in (23, 24, 25):
+            continue
+        day = new[d[:7]].setdefault(d, {"n": n, "u": {}})
+        day["u"][u] = [int(round(float(r[f"{h:02d}:00"]))) for h in range(1, n + 1)]
+    # «c»: οι ώρες (στήλες 1…N) που κάθε μονάδα ήταν σε Generic Constraint του ISP2, από την ΙΔΙΑ λογική με τα MWh περιορισμών (ένας ορισμός, K20)
+    hours_by, _w, _u = constraint_hours_by_day_unit()
+    for m, days in new.items():
+        for d, day in days.items():
+            c = {u: sorted(h for h in hrs if 1 <= h <= day["n"]) for u, hrs in hours_by.get(d, {}).items() if u in day["u"]}
+            c = {u: hs for u, hs in c.items() if hs}
+            if c:
+                day["c"] = dict(sorted(c.items()))
+    os.makedirs(HOURLY_DIR, exist_ok=True)
+    changed = []
+    for m, days in sorted(new.items()):
+        path = f"{HOURLY_DIR}/{m}.json"
+        old = {}
+        if os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                old = json.load(f)
+        old.update({d: {k: (dict(sorted(v[k].items())) if k in ("u", "c") else v[k]) for k in ("n", "u", "c") if k in v} for d, v in days.items()})
+        if _write_if_changed(path, dict(sorted(old.items())), separators=(",", ":")):
+            changed.append(m)
+    print(f"  Ωριαίος χάρτης: {sum(len(v) for v in new.values())} ημέρες στη μνήμη, άλλαξαν τα αρχεία: {', '.join(changed) if changed else '-'} ({HOURLY_DIR}/)")
+
 def write_hourly_store(today):
     """Κρατά τις τελευταίες KEEP_HOURLY_DAYS ημέρες· το μέγεθος του αρχείου μένει σταθερό."""
     cutoff = (today.date() - timedelta(days=KEEP_HOURLY_DAYS)).strftime("%Y-%m-%d")
@@ -1157,6 +1197,10 @@ if __name__ == "__main__":
         write_review()          # D36: πριν κοπεί το ωριαίο SCADA στις τελευταίες ημέρες· αποτυχία = το προηγούμενο αρχείο μένει
     except Exception as e:
         note_failure("-", "review", e)
+    try:
+        write_hourly_months()   # D55: πριν κοπεί το ωριαίο SCADA στις τελευταίες ημέρες· αποτυχία = τα προηγούμενα αρχεία μένουν
+    except Exception as e:
+        note_failure("-", "hourly_months", e)
     write_hourly_store(today)
     save_db(db)
     meta = write_meta(datetime.now(TZ))

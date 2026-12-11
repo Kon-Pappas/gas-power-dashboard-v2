@@ -10,7 +10,7 @@ Public dashboard of natural-gas power plants in the Greek electricity market: wh
 | Tab | Content |
 |---|---|
 | Daily overview | Per unit, scheduled (ISP) against actual (SCADA) generation of the selected day, units sorted by efficiency class (H-Class, F-Class, older generation & peakers). |
-| Daily efficiency | Gas generation, gas consumption (thermal energy), fleet efficiency and CO₂ emissions of the selected day, and a per-unit table (output, efficiency, gas used, CO₂). Calculated hour by hour from the SCADA output; the page shows no prices or costs. |
+| Daily efficiency | Gas generation, gas consumption (thermal energy), fleet efficiency and CO₂ emissions of the selected day, and a per-unit table (output, efficiency, gas used, CO₂). Calculated hour by hour from the SCADA output; the page shows no prices or costs. An hourly operation map of all units (MWh per hour, start/stop, constraint hours, fleet row, day totals) loads on demand from `data/hourly/`. |
 | Monthly analytics | One point per day of the month for the gas generation and the fleet efficiency, with the days of the highest and lowest generation and of the lowest and highest efficiency. Below the chart: the month against the previous one (per day on average), what moved gas consumption in the month (exact split) and the availability of the units (units × days map, with the returns of the month). |
 | Generic constraints & surplus | Daily ISP residual surplus against the constraint-driven generation of gas units (their generic-constraint hours), with monthly totals. Below the chart: the effect of the constraints per unit for the month (MWh in constraint hours, load and modelled efficiency inside against outside them, the extra gas used). |
 | Daily review | What changed in the gas fleet on the selected day against the previous day or the mean of the previous 7 days: the change of the fleet gas consumption split exactly into generation volume and efficiency / mix; the units sorted by their effect on gas use; and the units out, the returns and the generic constraints of the day. It loads `data/review.json` only when it opens. |
@@ -40,6 +40,7 @@ dashboard.js          tabs, charts and what is shown on the page
 update_data.py        data collection and all calculations (the daily figures and the constrained MWh)
 data/manifest.json    list of the months and of the days, state of every day, class table (written by update_data.py); the page always loads it
 data/months/          one file per month, YYYY-MM.json: the daily data of that month (written by update_data.py); the page loads the last two at the start and the others when a day or month of theirs is chosen
+data/hourly/        one file per month, YYYY-MM.json: whole-MW hourly SCADA per unit and the constraint hours of each day, for the hourly operation map (written by update_data.py; the page loads the month only when the map is shown)
 data/scada_hourly.json  hourly SCADA of the last 14 days, for update_data.py only (the page does not download it)
 data/review.json  own derived figures for the daily review (gas-consumption decomposition, units out and returns, effect of the constraints); physical quantities only (written by update_data.py)
 data/meta.json        last and next update (written by update_data.py)
