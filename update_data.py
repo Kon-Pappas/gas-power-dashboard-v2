@@ -36,10 +36,10 @@ TZ = pytz.timezone('Europe/Athens')
 # Τα αρχεία xlsx του ΑΔΜΗΕ δεν έχουν προεπιλεγμένο στυλ και το openpyxl το γράφει σε κάθε αρχείο· αβλαβές, κρύβεται ΜΟΝΟ αυτό το μήνυμα.
 warnings.filterwarnings("ignore", message="Workbook contains no default style", category=UserWarning)
 
-# Ώρες των εξωτερικών εκτελέσεων (cron-job.org, ώρα Ελλάδος): πρωί μετά τη δημοσίευση του SCADA (~06:05)
-# και επαναλήψεις μέχρι το μεσημέρι (D54: κανένα δεδομένο δεν περιμένει πια αργότερα, τα τρεξίματα μένουν ως έχουν). Είναι η ΜΟΝΗ πηγή για το «Επόμενη ενημέρωση» της σελίδας.
-# Αν αλλάξουν τα jobs στο cron-job.org, αλλάζει και αυτή η λίστα (docs/DECISIONS.md, D07).
-UPDATE_SCHEDULE = ["07:06", "10:00", "11:30", "13:00"]
+# Ώρες των εξωτερικών εκτελέσεων (cron-job.org, ώρα Ελλάδος): μία φορά την ημέρα, το πρωί μετά τη δημοσίευση του SCADA (~06:05).
+# (Πριν το D58 η λίστα είχε και 10:00, 11:30, 13:00· τα jobs αυτά σταμάτησαν όταν αφαιρέθηκαν τα δεδομένα HEnEx, D54.)
+# Αν αλλάξουν τα jobs στο cron-job.org, αλλάζει και αυτή η λίστα (docs/DECISIONS.md, D07, D58).
+UPDATE_SCHEDULE = ["07:06"]
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -630,7 +630,7 @@ def process_economics(date_str):
 # ==========================================
 def compute_next_update(now):
     """Η πρώτη προγραμματισμένη ώρα (UPDATE_SCHEDULE, ώρα Ελλάδος) αυστηρά μετά το `now`.
-    Οι ώρες 07:06, 10:00, 11:30 και 13:00 δεν πέφτουν ποτέ στην ώρα αλλαγής ώρας (03:00-04:00), άρα το localize είναι σαφές."""
+    Οι ώρες του UPDATE_SCHEDULE (σήμερα μόνο 07:06) δεν πρέπει να πέφτουν στην ώρα αλλαγής ώρας (03:00-04:00), ώστε το localize να είναι σαφές."""
     base = now.astimezone(TZ).date()
     for day_offset in range(0, 3):
         day = base + timedelta(days=day_offset)

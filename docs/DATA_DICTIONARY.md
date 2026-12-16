@@ -147,7 +147,7 @@ Written with sorted keys. About 175 KB raw; it is downloaded at start.
 | Field | Meaning |
 |---|---|
 | `fetched` | UTC time the run **finished writing the data** (`…Z`); the page shows it in Greek time |
-| `next_update` | the next time in `UPDATE_SCHEDULE` after `fetched`, as UTC (`…Z`). It is the announced time, not a promise (ARCHITECTURE section 2, K40) |
+| `next_update` | the next time in `UPDATE_SCHEDULE` after `fetched`, as UTC (`…Z`). It is the announced time, which follows the single job of cron-job.org (ARCHITECTURE section 2, D58) |
 
 It is written last, only after the data files were saved.
 

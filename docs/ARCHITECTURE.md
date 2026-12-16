@@ -39,8 +39,8 @@ time, before the SCADA of the previous day is published (about 06:05).
 
 | When (Greek time) | Workflow | What it does |
 |---|---|---|
-| **07:06 every day — the only active job** | `update.yml` (no inputs) | Re-reads the last 11 days (today and the 10 days before) and rewrites whatever changed |
-| 10:00, 11:30, 13:00 | `update.yml` | **Supported but switched off in cron-job.org** (stopped about 11 Dec 2026, after the HEnEx data were removed, D54). They were added for HGSIDA, a price that no longer exists in this repository (D03, D50). Nothing in the repository enforces that they are off; see K40 |
+| **07:06 every day — the only job** | `update.yml` (no inputs) | Re-reads the last 11 days (today and the 10 days before) and rewrites whatever changed |
+| 10:00, 11:30, 13:00 | — | **No longer exist.** They were added for HGSIDA, a price that no longer exists in this repository (D03, D50); the jobs were stopped about 11 Dec 2026, after the HEnEx data were removed (D54). Any run at another time is possible by hand or by adding a job |
 | by hand | `update.yml` with *Start Date* / *End Date* | Backfill: processes every day of the range instead of the last 11 days (section 4) |
 
 Because the SCADA of day D appears on ADMIE the next morning, the 07:06 run is the one that completes day D−1; the
@@ -50,9 +50,9 @@ The `concurrency` group `update-data` (without cancelling) makes a second run wa
 coincides with the 07:06 run is queued instead of failing at `git push`.
 
 The header line "Next update" on the page comes from `data/meta.json`, whose `next_update` is calculated by
-`compute_next_update()` from the list `UPDATE_SCHEDULE` in `update_data.py` (four times). That list is **not** the
-cron-job.org schedule: it is only what the page announces. While only the 07:06 job is active the page announces
-10:00, 11:30 or 13:00 although nothing runs then (K40).
+`compute_next_update()` from the list `UPDATE_SCHEDULE` in `update_data.py`. Since D58 that list is `["07:06"]`, the
+same as the one job in cron-job.org, so the page always announces the next 07:06. If a job is added or removed in
+cron-job.org, the list must be changed with it (D07, D58).
 
 ## 3. The script and the files it writes
 
