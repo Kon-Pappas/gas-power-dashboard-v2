@@ -42,18 +42,26 @@ dashboard.js          tabs, charts and what is shown on the page
 update_data.py        data collection and all calculations (the daily figures and the constrained MWh)
 data/manifest.json    list of the months and of the days, state of every day, class table (written by update_data.py); the page always loads it
 data/months/          one file per month, YYYY-MM.json: the daily data of that month (written by update_data.py); the page loads the last two at the start and the others when a day or month of theirs is chosen
-data/hourly/        one file per month, YYYY-MM.json: whole-MW hourly SCADA per unit and the constraint hours of each day, for the hourly operation map (written by update_data.py; the page loads the month only when the map is shown)
+data/hourly/          one file per month, YYYY-MM.json: whole-MW hourly SCADA per unit and the constraint hours of each day, for the hourly operation map (written by update_data.py; the page loads the month only when the map is shown)
 data/scada_hourly.json  hourly SCADA of the last 14 days, for update_data.py only (the page does not download it)
 data/review.json  own derived figures for the daily review (gas-consumption decomposition, units out and returns, effect of the constraints); physical quantities only (written by update_data.py)
 data/meta.json        last and next update (written by update_data.py)
 scripts/              check_constraints.py (independent check of the constrained MWh of the last 14 days); data_size.py (size of the data as downloaded: raw, gzip, growth per day, days left to the 250 KB limit)
-docs/                 DECISIONS.md, KNOWN_ISSUES.md, ROADMAP.md
+docs/                 ARCHITECTURE.md, DATA_DICTIONARY.md, METHODS.md (reference), DECISIONS.md, KNOWN_ISSUES.md, ROADMAP.md
 .github/workflows/    update.yml
 ```
 
 Run locally: `pip install -r requirements.txt`, then `python update_data.py` (optional environment variables: `START_DATE`, `END_DATE`).
 
 ## Documentation
+
+Reference (what the repository does and what the numbers mean):
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the flow from cron-job.org to the page, which script writes which file, manual runs, what happens when a source fails, what to check when something looks wrong.
+- [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md): every file under `data/`, field by field, with units, time conventions and the derived quantities.
+- [`docs/METHODS.md`](docs/METHODS.md): how every number on the page is calculated, one section per tab.
+
+History and plans:
 
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): every decision, why, and what was rejected.
 - [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md): open problems, with measurements.
