@@ -33,6 +33,7 @@ Same structure in every hub page, so a fix here alone would make this page diffe
 | H02 | Header labels on mobile: short labels ("Updated:" / "Next:", "Ενημέρωση:" / "Επόμενη:") | Flows, live-greekpower (only "Next") | **Done** *(existing)*; they do not yet fit one line (K17) |
 | H05 | Mobile height: the status pill on its own line | Flows, live-greekpower | Replaced by H06 |
 | H06 | Mobile: the secondary controls (date, pill, methodology, language) are not told apart from the main ones (tabs) and take much height | BESS pilot (26 Oct 2026, content from 585 to 407 px) | **Done** (D41, batch 25: the tabs are 3 + 2 and the content starts at about 385 px instead of 562; the secondary controls are in one box of two rows) |
+| H11 | The Tailwind play CDN (`cdn.tailwindcss.com`) builds the CSS in the browser at every visit: slower first paint, an extra site to depend on, a console warning | live-greekpower (pilot, batch 59, D77); BESS (batch 40, D111) | **Done** (D56, batch 39: prebuilt `css/tailwind.css`; rule: a batch that changes a class brings the rebuilt file) |
 
 ## Hub conventions
 

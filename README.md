@@ -34,7 +34,9 @@ Manual run with dates (backfill): *Actions → Daily Energy Data Update → Run 
 ## Repository
 
 ```
-index.html            page structure (Tailwind 3.4.17 and Chart.js 4.5.1 from a CDN, pinned)
+index.html            page structure (Chart.js 4.5.1 from a CDN, pinned; the accent in `window.ACCENT`)
+css/tailwind.css      the page's Tailwind 3.4.17 CSS, prebuilt (D56); rebuilt by every batch that changes a class: `npx tailwindcss@3.4.17 -c tailwind.config.js -i css/tailwind.in.css -o css/tailwind.css --minify`
+css/tailwind.in.css, tailwind.config.js   input and settings of that build (the config reads the accent from index.html and scans index.html, data.js, dashboard.js)
 data.js               texts (Greek / English), data loading, Methodology modal
 dashboard.js          tabs, charts and what is shown on the page
 update_data.py        data collection and all calculations (the daily figures and the constrained MWh)
