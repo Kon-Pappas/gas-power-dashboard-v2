@@ -207,6 +207,45 @@ round to zero are grey.
 hourly SCADA (days older than 14 days keep the values they had, D30). A leftover field `xeur` from an old file is
 dropped (D54).
 
+### 6.6 Fleet (D62)
+
+One card per gas unit (13). It does not follow the date or month picker. The card says, with a coloured dot beside every
+figure, what kind of figure it is: **declared** (green: the maximum load, the installed capacity declared at ENTSO-E, D61),
+**assumed by the model** (violet: minimum load, efficiency and CO₂ at the two loads, section 3) or **observed** (yellow:
+from the hourly SCADA of `data/hourly/`, the same data as the hourly operation map).
+
+- **Observed figures** (`build_fleet`): a unit is *on* in an hour with more than 1 MW; *running hours* = hours on; *maximum seen*;
+  *hours above the maximum* (more than `p_max`); *share of the running hours below the minimum* (less than `p_min`; it
+  includes the hours of start-up and shut-down, so it does not measure how wrong the minimum is); *starts* = an off hour
+  followed by an on hour. The period is every day in `data/hourly/` (from 1 Apr 2026); the note on the page says it.
+- **Chart:** the running hours by output, in bins of 5 % of the maximum load. Blue = between the two limits, yellow = below the
+  minimum, red = above the maximum.
+- **Above the maximum, below the minimum:** as in section 3, the model clamps the output: the efficiency of the nearest end,
+  the MWh in full. A red bar and the count "hours above the maximum" show where this happens.
+- **Class table value:** the class and efficiency of the hand-made class table (K25) are shown beside the model's efficiency
+  range, so that a difference between the two lists is visible. The class table is not changed by this tab.
+- **Year, technology and place** are shown only where two sources agree; where they differ, the line says so. Sources
+  (checked 28 Dec 2026; "GlobalData" is its public summary on power-technology.com, "GEM" is Global Energy Monitor):
+
+| Unit | Technology · place · year shown | Sources |
+|---|---|---|
+| AG_NIKOLAOS2 | CCGT · Viotia · 2021 | Metlen (electricity production; New IPP-II page: finished at the end of 2021), newmoney.gr (start expected with the new year), EIB project 2019-0291 (826 MW CCGT, Agios Nikolaos) |
+| KOMOTINI_POWER | CCGT · Rodopi · trial operation from 12/2024 | serbia-energy.eu (trial operation in early December, launch planned for 2025), balkangreenenergynews.com (4 Dec 2026: "in trial operation"), NS Energy (location, 877 MW), GEM. No source confirms a commercial start |
+| PROTERGIA_CC | CCGT · Viotia · 2011 | Metlen (444.48 MW, commercial operation June 2011), newmoney.gr (same) |
+| KORINTHOS_POWER | CCGT · Korinthia · 2012 | Metlen (436.6 MW, commercial operation April 2012), newmoney.gr / Wikipedia list of Greek power companies (Agioi Theodoroi) |
+| ELPEDISON_THISVI | CCGT · Viotia · 2010 | GlobalData (September 2010), WRI Global Power Plant Database via inzonex.co.uk (2010), worldpowerplants.com (2010), GEM (Thisvi, Boeotia) |
+| ELPEDISON_THESS | CCGT · Thessaloniki · 2005 (other sources: 2006) | energia.gr (full operation 23 Dec 2005), GEM (since 2005), worldpowerplants.com (2005); GlobalData and power-eng.com say 2006 |
+| ΘΗΣ ΗΡΩΝ | CCGT (Heron II) · Viotia · 2010 | GlobalData (December 2010), enerzine.com (December 2010), Heron annual reports. ENTSO-E unit `HERON_CC` (422 MW); `HERON1/2/3` (3 × 49 MW) are Heron I, open cycle |
+| ΑΛΙΒΕΡΙ 5 | CCGT · Evia · 2013 | GEM (operating since 2013), GlobalData (August 2013), METKA/Metlen project sheet (420 MW CCGT, Evia) |
+| ΛΑΥΡΙΟ 5 | CCGT · Attica · 2006 | GlobalData (2006), GEM (2006); Metlen sheet (378 MW single-shaft CCGT) |
+| ΜΕΓΑΛΟΠΟΛΗ 5 | CCGT · Arcadia · 2015 | GlobalData (2015), GEM (2015), energypress.eu (trial runs from April 2015) |
+| ΚΟΜΟΤΗΝΗ | CCGT · Rodopi · 2002 | GlobalData (September 2002), GEM (2002), worldpowerplants.com (2002) |
+| ΑΛΟΥΜΙΝΙΟ | CHP (co-generation) · Viotia · 2008 | GlobalData (May 2008), Metlen (operating since 2008), energia.gr (2013: completed in 2008) |
+| ΛΑΥΡΙΟ 4 | CCGT · Attica · 1997–99, sources differ | GEM (1997), GlobalData (1999), Metlen (project start 1996; 550 MW, 3+3+1) |
+
+The capacities in these sources differ a little from ENTSO-E (for example Thisvi 420 against 410, Komotini 480–485 against
+472); the page shows only the ENTSO-E value (K39, D61).
+
 ## 7. What the page does not do
 
 It does not forecast, does not compare with prices, does not estimate lost production or curtailment, and does not

@@ -163,10 +163,37 @@ constrained MWh and the review for the recent days, and the source of `data/hour
 `ttf_prices`, `dam_mcp_hourly`, `scada_generation_hourly` (removed, D54, D35, D16, D30). The script deletes them if it
 meets them in an old file.
 
+## 8. `data/fleet.json` (writer: `write_fleet()`, D62)
+
+Own derived figures for the *Fleet* tab: for each of the 13 units of `PLANT_SPECS`, the values of the model and what the
+hourly SCADA shows against them. Rebuilt in full on every run from `data/hourly/*.json` (all days, one pass) and
+`PLANT_SPECS`; written only if the content changed (compact JSON, about 4 KB). Loaded by the page when the tab is first
+opened. Nothing in it is downloaded from a source: if it is lost, the next run rebuilds it.
+
+| Field | Meaning |
+|---|---|
+| `first_day`, `last_day`, `days` | the first and the last day found in `data/hourly/` and how many days there are (`2026-04-01`, …, 271 on 27 Dec 2026) |
+| `units` | `{unit: {…}}`, in the order of `PLANT_SPECS` (below) |
+
+Per unit:
+
+| Field | Meaning |
+|---|---|
+| `p_min`, `p_max` | MW. `p_max` is the installed capacity declared at ENTSO-E (D61); `p_min` is an assumption (D31) |
+| `eff_min`, `eff_max` | efficiency of the model at `p_min` and at `p_max` (fractions) |
+| `co2_min`, `co2_max` | t CO₂ per MWh of the model at `p_min` and at `p_max` |
+| `cls`, `cls_eff` | class and efficiency of the hand-made class table of the manifest (`thermal_efficiency`, K25); `null` if the unit is not in it |
+| `run` | running hours: hours with more than 1 MW (`FLEET_ON_MW`) |
+| `max` | the highest whole-MW hour seen |
+| `above`, `below` | running hours with more than `p_max`, and with less than `p_min` (the latter includes start-up and shut-down hours) |
+| `starts` | hours that are on after an hour that is off (the hour before the first hour of a day without data for the unit counts as off) |
+| `hist`, `bw` | running hours in 22 bins (`FLEET_BINS`) of width `bw` = `p_max × 1.1 / 22` MW (5 % of `p_max`), the last bin also taking anything above 110 % |
+
 ## Derived quantities used by the page (one per line)
 
 - **Efficiency of a unit or of the fleet** = `Παραγωγή (MWh)` ÷ `Θερμική Ενέργεια (MWh_th)` × 100.
 - **Generation in GWh** (monthly tab) = fleet MWh ÷ 1000.
 - **Month sums** (surplus tab) = sum over days that have SCADA of |`Total Daily Surplus`| and of the day's `daily_constrained_mwh`.
 - **Load % of an hour** (hourly map) = hourly MW ÷ `unit_specs[unit].p_max` × 100; below `p_min` the square is hatched.
+- **Fleet cards:** share of the maximum seen = `max` ÷ `p_max` × 100; share of running hours below the minimum = `below` ÷ `run` × 100 (rounded); the colour of a chart bar = below `p_min` (yellow), between the limits (blue), above `p_max` (red), by the bin's bounds.
 - **Class and order of a unit** = from `thermal_efficiency` (H-class 1, F-class 2, all others 3).

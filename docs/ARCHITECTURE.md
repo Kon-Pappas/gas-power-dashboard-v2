@@ -25,7 +25,8 @@ cron-job.org ──(workflow_dispatch)──► GitHub Actions: update.yml ─�
   constraint sums of the month, and, in *Daily review*, the sentence, the KPI changes and the per-unit table (a unit's
   change against the base days and its efficiency against its median of the previous 30 days are taken from the day
   rows already loaded). The two numbers that need the whole method (the gas-consumption split and the constraint
-  effect) come from `data/review.json`.
+  effect) come from `data/review.json`. In *Fleet* the page only formats `data/fleet.json` (the share of the maximum seen, the
+  share of running hours below the minimum).
 - **Times:** days are Greek calendar days (`Europe/Athens`). Hours of the day are numbered 1…N by their end (hour 1 =
   00:00–01:00); N is 24, or 23 / 25 on the clock-change days. N comes from the calendar, never from the file.
 - **Only physical quantities** (MWh, MWh of thermal energy, tonnes of CO₂, MW). No price of any kind is read, stored
@@ -66,7 +67,7 @@ cron-job.org, the list must be changed with it (D07, D58).
    `process_scada` → `process_isp` → `process_economics`. If a step fails, or returns nothing (file not published
    yet), the copy of that day's previous rows is put back (D29).
 3. **After all dates:** `recompute_constrained()` (MWh in constraint hours), `refresh_day_status()`, `write_review()`,
-   `write_hourly_months()`, `write_hourly_store()` (keeps the last `KEEP_HOURLY_DAYS` = 14 days), `save_db()`
+   `write_hourly_months()`, `write_fleet()` (D62; a pass over all of `data/hourly/`), `write_hourly_store()` (keeps the last `KEEP_HOURLY_DAYS` = 14 days), `save_db()`
    (months + manifest), `write_meta()`.
 4. **Exit code.** If any step failed, the failures are printed as `::error` lines and the script exits with 1. The run
    turns red, but the workflow's last step has `if: always()` and commits what was written (D29).
@@ -77,6 +78,7 @@ cron-job.org, the list must be changed with it (D07, D58).
 | `data/months/YYYY-MM.json` | `save_db()` (only files whose content changed) | the last two months at start, others on demand |
 | `data/hourly/YYYY-MM.json` | `write_hourly_months()` | only when the hourly operation map is shown |
 | `data/review.json` | `write_review()` | at start |
+| `data/fleet.json` | `write_fleet()` (D62) | only when the *Fleet* tab is opened (about 4 KB; not part of the first download that `scripts/data_size.py` measures) |
 | `data/meta.json` | `write_meta()`, only after the data were written | at start |
 | `data/scada_hourly.json` | `write_hourly_store()` | **never** (Python only: the working copy of the last 14 days of hourly SCADA) |
 
@@ -111,7 +113,8 @@ constraint MWh of older days are kept as they were calculated (D30).
 | A step raises an error (changed layout, unreadable sheet) | `note_failure()`; the other steps and the other days go on; at the end exit code 1; previous rows of the day restored |
 | A unit cell is blank in the SCADA file | Stored as 0.0 and listed in `scada_quality` of the month file (D29) |
 | The unit total in the file differs from our sum by more than 1 MWh (SCADA) or the quarter-hour total differs (ISP) | A warning is printed; the data are still written |
-| `review`, `hourly_months` or `day_status` fail | Only that part is reported as a failure; its previous file stays |
+| `review`, `hourly_months`, `fleet` or `day_status` fail | Only that part is reported as a failure; its previous file stays |
+| `data/fleet.json` is missing or not loaded by the page | The *Fleet* tab shows a message; the other tabs are not affected. The file is purely derived from `data/hourly/` and `PLANT_SPECS`: the next run rebuilds it with no download |
 | `data/scada_hourly.json` is missing or corrupt | `load_hourly()` starts empty (it could only rebuild from the retired hourly key of `historical.json`, which is gone, D30); the next run refills today's days and a backfill refills the others |
 | `data/review.json` or `data/meta.json` is not loaded by the page | The page still works: the header shows "-" for `meta.json`; for `review.json` the Daily review tab and the month boxes show a message |
 | The manifest or the two last month files are not loaded | The loading screen stops with an error (`loadFailed`) |
@@ -137,9 +140,9 @@ constraint MWh of older days are kept as they were calculated (D30).
 
 | File | Role |
 |---|---|
-| `index.html` | Structure of the five tabs, the Methodology window, the loading screen; sets `window.ACCENT`; loads Chart.js 4.5.1 from a CDN (pinned, D09) and `css/tailwind.css` |
+| `index.html` | Structure of the six tabs, the Methodology window, the loading screen; sets `window.ACCENT`; loads Chart.js 4.5.1 from a CDN (pinned, D09) and `css/tailwind.css` |
 | `data.js` | Texts in Greek and English (`i18n`), Methodology texts, **data loading** (`boot`, `loadManifest`, `ensureMonths`, `loadHourlyMonth`), header meta (`applyMeta`) |
-| `dashboard.js` | Tabs, date/month pickers, charts, tables, the hourly map, the Daily review |
+| `dashboard.js` | Tabs, date/month pickers, charts, tables, the hourly map, the Daily review, the Fleet cards |
 | `css/tailwind.css` | Prebuilt Tailwind 3.4.17 (D56); rebuild command in `README.md` |
 
 Start sequence (`boot()` in `data.js`): `meta.json`, `manifest.json` (then the last two month files) and `review.json`
@@ -148,6 +151,8 @@ an older day or month fetches the month files it needs (the review compares with
 two or three). `data/hourly/YYYY-MM.json` is fetched only when the hourly map is opened (on phones, the map is hidden
 behind a button and costs nothing until opened).
 
-The page has five tabs: **Daily overview** (`overview`), **Daily efficiency** (`economics`), **Monthly analytics**
-(`ispScada`), **Generic constraints & surplus** (`surplus`) and **Daily review** (`review`). The first two and the
-review follow the day picker; the monthly ones follow the month picker.
+The page has six tabs: **Daily overview** (`overview`), **Daily efficiency** (`economics`), **Monthly analytics**
+(`ispScada`), **Generic constraints & surplus** (`surplus`), **Daily review** (`review`) and **Fleet** (`fleet`, D62).
+The first two and the review follow the day picker; the monthly ones follow the month picker; *Fleet* follows neither (the
+picker box is hidden) and loads `data/fleet.json` the first time it is opened. On phones (< 768 px) its cards are an
+accordion and a card's chart is drawn when the card is opened.

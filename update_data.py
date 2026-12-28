@@ -31,6 +31,10 @@ REVIEW_FILE = 'data/review.json'
 # D55: ωμά ωριαία MW ανά μονάδα, ΜΟΝΟ για τον «Ωριαίο χάρτη λειτουργίας» (δικό μας παράγωγο του SCADA)· αρχείο ανά μήνα, φορτώνει όταν ανοίγει ο χάρτης.
 HOURLY_DIR = 'data/hourly'
 KEEP_HOURLY_DAYS = 14
+# D62: δικά μας παράγωγα για το tab «Στόλος» (ανά μονάδα: προδιαγραφές του μοντέλου και ό,τι δείχνει το ωριαίο SCADA απέναντί τους)· φορτώνεται μόνο όταν ανοίξει το tab
+FLEET_FILE = 'data/fleet.json'
+FLEET_BINS = 22               # ιστόγραμμα ισχύος: 22 κάδοι των 5 % του p_max (μέχρι το 110 % του p_max)
+FLEET_ON_MW = 1               # «ενεργή» ώρα = πάνω από 1 MW (ίδιος ορισμός με τον ωριαίο χάρτη)
 ADMIE_API_URL = "https://www.admie.gr/getOperationMarketFile"
 TZ = pytz.timezone('Europe/Athens')
 # Τα αρχεία xlsx του ΑΔΜΗΕ δεν έχουν προεπιλεγμένο στυλ και το openpyxl το γράφει σε κάθε αρχείο· αβλαβές, κρύβεται ΜΟΝΟ αυτό το μήνυμα.
@@ -1106,6 +1110,53 @@ def write_hourly_store(today):
     hourly[:] = [r for r in hourly if str(r.get("Ημερομηνία")) >= cutoff]
     atomic_write_json(HOURLY_FILE, hourly, separators=(",", ":"))
 
+def build_fleet():
+    """D62: χτίζει όλο το περιεχόμενο του data/fleet.json από τα ωριαία αρχεία data/hourly/*.json (όλη η ιστορία, ένα πέρασμα)
+    και από τα PLANT_SPECS. Ανά μονάδα: οι τιμές του μοντέλου, η κλάση του πίνακα κλάσεων, και τα παρατηρημένα: ώρες λειτουργίας,
+    μέγιστο που φάνηκε, ώρες πάνω από το p_max, ώρες κάτω από το p_min, εκκινήσεις (ώρα εκτός → ώρα εντός, και πάνω από τα όρια ημερών)
+    και ιστόγραμμα ωρών ανά επίπεδο ισχύος. Καθαρά παράγωγο: αν χαθεί, ξαναχτίζεται χωρίς καμία λήψη."""
+    days = {}
+    if os.path.isdir(HOURLY_DIR):
+        for name in sorted(os.listdir(HOURLY_DIR)):
+            if name.endswith(".json"):
+                with open(f"{HOURLY_DIR}/{name}", 'r', encoding='utf-8') as f:
+                    days.update(json.load(f))
+    keys = sorted(days)
+    cls = {r.get("Μονάδα Φ.Α."): (r.get("Κλάση"), r.get("Βαθμός Απόδοσης")) for r in db.get("thermal_efficiency", [])}
+    units = {}
+    for u, sp in PLANT_SPECS.items():
+        p_min, p_max = sp["p_min"], sp["p_max"]
+        bw = round(p_max * 1.1 / FLEET_BINS, 3)
+        hist = [0] * FLEET_BINS
+        run = above = below = starts = 0
+        vmax = 0
+        prev = 0
+        for d in keys:
+            arr = days[d].get("u", {}).get(u)
+            if arr is None:
+                prev = 0                    # ημέρα χωρίς δεδομένα για τη μονάδα: η επόμενη ώρα εντός μετράει ως εκκίνηση
+                continue
+            for v in arr:
+                if v > FLEET_ON_MW:
+                    run += 1
+                    vmax = max(vmax, v)
+                    if v > p_max: above += 1
+                    if v < p_min: below += 1
+                    if prev <= FLEET_ON_MW: starts += 1
+                    hist[min(FLEET_BINS - 1, int(v // bw))] += 1
+                prev = v
+        c = cls.get(u, (None, None))
+        units[u] = {"p_min": p_min, "p_max": p_max, "eff_min": sp["eff_min"], "eff_max": sp["eff_max"],
+                    "co2_min": sp["co2_min"], "co2_max": sp["co2_max"], "cls": c[0], "cls_eff": c[1],
+                    "run": run, "max": vmax, "above": above, "below": below, "starts": starts, "hist": hist, "bw": bw}
+    return {"first_day": keys[0] if keys else None, "last_day": keys[-1] if keys else None, "days": len(keys), "units": units}
+
+def write_fleet():
+    """D62: γράφει το data/fleet.json (μόνο αν άλλαξε). Αποτυχία = το προηγούμενο αρχείο μένει."""
+    fleet = build_fleet()
+    changed = _write_if_changed(FLEET_FILE, fleet, separators=(",", ":"))
+    print(f"  Στόλος: {fleet['days']} ημέρες ({fleet['first_day']} … {fleet['last_day']}), {len(fleet['units'])} μονάδες, {'γράφτηκε' if changed else 'αμετάβλητο'} ({FLEET_FILE})")
+
 def wipe_date(target_date_str):
     """Διαγράφει οριστικά ΟΛΑ τα δεδομένα μιας συγκεκριμένης ημερομηνίας πριν το backfill."""
     db["isp_generation"] = [d for d in db["isp_generation"] if d.get("Ημερομηνία") != target_date_str]
@@ -1201,6 +1252,10 @@ if __name__ == "__main__":
         write_hourly_months()   # D55: πριν κοπεί το ωριαίο SCADA στις τελευταίες ημέρες· αποτυχία = τα προηγούμενα αρχεία μένουν
     except Exception as e:
         note_failure("-", "hourly_months", e)
+    try:
+        write_fleet()           # D62: μετά τα ωριαία αρχεία του μήνα· αποτυχία = το προηγούμενο αρχείο μένει
+    except Exception as e:
+        note_failure("-", "fleet", e)
     write_hourly_store(today)
     save_db(db)
     meta = write_meta(datetime.now(TZ))

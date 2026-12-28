@@ -1,3 +1,10 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* D62: tab «Στόλος»: στο κινητό (< 768 px) η κάρτα είναι ακορντεόν· από 768 px όλες οι κάρτες ανοιχτές και η σύνοψη κρυφή */
+@media (max-width: 767px) {
+  .fleet-card:not(.fleet-open) .fleet-body { display: none; }
+  .fleet-card.fleet-open .fleet-chev { transform: rotate(180deg); }
+}
+@media (min-width: 768px) { .fleet-sum { display: none; } .fleet-head { cursor: default; } }

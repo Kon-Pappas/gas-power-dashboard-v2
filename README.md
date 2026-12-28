@@ -14,6 +14,7 @@ Public dashboard of natural-gas power plants in the Greek electricity market: wh
 | Monthly analytics | One point per day of the month for the gas generation and the fleet efficiency, with the days of the highest and lowest generation and of the lowest and highest efficiency. Below the chart: the month against the previous one (per day on average), what moved gas consumption in the month (exact split) and the availability of the units (units × days map, with the returns of the month). |
 | Generic constraints & surplus | Daily ISP residual surplus against the constraint-driven generation of gas units (their generic-constraint hours), with monthly totals. Below the chart: the effect of the constraints per unit for the month (MWh in constraint hours, load and modelled efficiency inside against outside them, the extra gas used). |
 | Daily review | What changed in the gas fleet on the selected day against the previous day or the mean of the previous 7 days: the change of the fleet gas consumption split exactly into generation volume and efficiency / mix; the units sorted by their effect on gas use; and the units out, the returns and the generic constraints of the day. It loads `data/review.json` only when it opens. |
+| Fleet | One card per gas unit (13): the maximum load declared at ENTSO-E, the model's minimum load, efficiency and CO₂, the class, a histogram of the hours at each output, the maximum seen, the hours above the maximum, the share of running hours below the minimum and the starts, with the technology, place and year where two sources agree. Does not follow the date picker; on phones the cards are an accordion. |
 
 The *Methodology & Assumptions* button opens a short and a detailed version of the assumptions behind every tab, in Greek and English.
 
@@ -45,6 +46,7 @@ data/months/          one file per month, YYYY-MM.json: the daily data of that m
 data/hourly/          one file per month, YYYY-MM.json: whole-MW hourly SCADA per unit and the constraint hours of each day, for the hourly operation map (written by update_data.py; the page loads the month only when the map is shown)
 data/scada_hourly.json  hourly SCADA of the last 14 days, for update_data.py only (the page does not download it)
 data/review.json  own derived figures for the daily review (gas-consumption decomposition, units out and returns, effect of the constraints); physical quantities only (written by update_data.py)
+data/fleet.json   own derived figures for the Fleet tab (model values and what the hourly SCADA shows against them, per unit); physical quantities only (written by update_data.py); the page loads it when the tab is opened
 data/meta.json        last and next update (written by update_data.py)
 scripts/              check_constraints.py (independent check of the constrained MWh of the last 14 days); data_size.py (size of the data as downloaded: raw, gzip, growth per day, days left to the 250 KB limit)
 docs/                 ARCHITECTURE.md, DATA_DICTIONARY.md, METHODS.md (reference), DECISIONS.md, KNOWN_ISSUES.md, ROADMAP.md; reference/ (ENTSO-E installed capacity per unit, the source of `p_max`)

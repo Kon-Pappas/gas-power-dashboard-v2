@@ -5,6 +5,7 @@ let overviewChartInst = null;
 let monthlyChartInst = null;
 let surplusChartInst = null;
 // D37: η Ανασκόπηση ημέρας φορτώνει το data/review.json ΜΟΝΟ όταν ανοίξει το tab (idle → loading → ready | error)
+let fleetData = null, fleetState = 'idle', fleetCharts = [];
 let reviewData = null, reviewState = 'idle', reviewBase = 'prev', reviewShowAll = false;
 
 // ==========================================
@@ -302,17 +303,18 @@ const TABS = {
     economics: ['tabBtnEconomics', 'viewEconomics'],
     ispScada: ['tabBtnIspScada', 'viewIspScada'],
     surplus: ['tabBtnSurplus', 'viewSurplus'],
-    review: ['tabBtnReview', 'viewReview']
+    review: ['tabBtnReview', 'viewReview'],
+    fleet: ['tabBtnFleet', 'viewFleet']
 };
 const DAY_TABS = ['overview', 'economics', 'review'];
 // Κινητό (< 768 px): κουμπιά 2 + 2 με ύψος 48 px· υπολογιστής: καρτέλες με γραμμή από κάτω. Στα 768–1023 px το
 // κείμενο είναι μικρότερο και σπάει σε δύο γραμμές, γιατί το «Generic Constraints & Surplus» δεν χωράει σε 1/4 πλάτους.
-const TAB_BASE = 'tab-btn flex items-center justify-center text-xs md:text-xs lg:text-base font-bold rounded-lg md:rounded-none min-h-12 py-1 w-full transition whitespace-normal leading-tight px-2 border md:border-0 md:border-b-2 cursor-pointer ';
+const TAB_BASE = 'tab-btn flex items-center justify-center text-xs md:text-xs lg:text-sm xl:text-base font-bold rounded-lg md:rounded-none min-h-12 py-1 w-full transition whitespace-normal leading-tight px-2 border md:border-0 md:border-b-2 cursor-pointer ';
 const TAB_ON = 'bg-acc-400 text-slate-900 border-acc-400 md:bg-transparent md:text-acc-400 md:border-b-acc-400';
 const TAB_OFF = 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white md:bg-transparent md:border-transparent md:hover:text-acc-200';
 
-// Κινητό: 3 + 2 (πλέγμα 6 στηλών)· από 768 px πέντε ίσες στήλες (D41)
-const TAB_SPAN = { overview: ' col-span-2 md:col-span-1', economics: ' col-span-2 md:col-span-1', ispScada: ' col-span-2 md:col-span-1', surplus: ' col-span-3 md:col-span-1', review: ' col-span-3 md:col-span-1' };
+// Κινητό: 3 + 3 (πλέγμα 6 στηλών)· από 768 px έξι ίσες στήλες (D41, D62)· γράμματα text-sm από 1024 έως 1279 px, text-base από 1280 px (έξι tabs)
+const TAB_SPAN = { overview: ' col-span-2 md:col-span-1', economics: ' col-span-2 md:col-span-1', ispScada: ' col-span-2 md:col-span-1', surplus: ' col-span-2 md:col-span-1', review: ' col-span-2 md:col-span-1', fleet: ' col-span-2 md:col-span-1' };
 function paintTabs() {
     Object.entries(TABS).forEach(([key, [btn, view]]) => {
         const on = key === currentTab, b = document.getElementById(btn);
@@ -330,10 +332,12 @@ function switchTab(tabId) {
     updatePicker();
     if (tabId === 'overview') updateOverviewTab();
     if (tabId === 'economics') updateEconomicsTab();
+    if (fleetState === 'error' && tabId === 'fleet') fleetState = 'idle';
     if (reviewState === 'error' && ['ispScada', 'surplus', 'review'].includes(tabId)) reviewState = 'idle';   // νέα προσπάθεια αν απέτυχε πριν
     if (tabId === 'ispScada') updateMonthlyTab();
     if (tabId === 'surplus') updateSurplusTab();
     if (tabId === 'review') updateReviewTab();
+    if (tabId === 'fleet') updateFleetTab();
     updateStatusBadge();
 }
 
@@ -392,6 +396,8 @@ function updatePicker() {
     const dSel = document.getElementById('dateSelect'), mSel = document.getElementById('monthSelect');
     if (dSel) dSel.classList.toggle('hidden', monthTab);
     if (mSel) mSel.classList.toggle('hidden', !monthTab);
+    const box = document.getElementById('pickerBox');
+    if (box) box.classList.toggle('hidden', currentTab === 'fleet');      // D62: «Στόλος» δεν εξαρτάται από ημέρα ή μήνα
 }
 
 // Αλλαγή επιλογής: ξαναζωγραφίζονται μόνο τα tabs που εξαρτώνται από αυτήν
@@ -481,6 +487,7 @@ function updateDashboard() {
     updateMonthlyTab();
     updateSurplusTab();
     updateReviewTab();
+    if (currentTab === 'fleet') updateFleetTab();      // D62: ο στόλος φορτώνει μόνο όταν ανοίξει το tab
 }
 
 // ==========================================
@@ -1478,3 +1485,89 @@ function scrollToTop() {
     window.addEventListener('resize', update);
     update();
 })();
+
+
+// ==========================================
+// TAB 6: ΣΤΟΛΟΣ (D62): μία κάρτα ανά μονάδα· δεδομένα από το data/fleet.json (δικό μας παράγωγο, φορτώνεται όταν ανοίξει το tab)
+// Κινητό (< 768 px): ακορντεόν, το γράφημα σχεδιάζεται όταν ανοίξει η κάρτα· από 768 px όλες οι κάρτες ανοιχτές
+// ==========================================
+function loadFleetData() {
+    if (fleetState === 'loading' || fleetState === 'ready') return;
+    fleetState = 'loading';
+    getJSON('data/fleet.json', { cache: 'no-cache' })
+        .then(j => { fleetData = (j && j.units) ? j : null; fleetState = fleetData ? 'ready' : 'error'; })
+        .catch(e => { console.warn('fleet.json δεν φορτώθηκε:', e); fleetState = 'error'; })
+        .then(() => updateFleetTab());
+}
+function updateFleetTab() {
+    if (currentTab !== 'fleet') return;
+    const t = i18n[currentLang];
+    const showMsg = (text) => showMissing('fleetMsg', 'fleetBody', text);
+    if (fleetState === 'idle') loadFleetData();
+    if (fleetState === 'loading') { showMsg(t.flLoading); return; }
+    if (fleetState !== 'ready') { showMsg(t.flError); return; }
+    document.getElementById('fleetMsg').classList.add('hidden');
+    document.getElementById('fleetBody').classList.remove('hidden');
+
+    document.getElementById('fleetTitle').textContent = t.flTitle;
+    document.getElementById('fleetSub').textContent = t.flSub;
+    document.getElementById('fleetNote').textContent = t.flNote.replace('{from}', fmtDay(fleetData.first_day)).replace('{to}', fmtDay(fleetData.last_day)).replace('{days}', fmtN(fleetData.days));
+    const dot = (c, x) => `<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:${c}"></span>${x}</span>`;
+    document.getElementById('fleetLegend').innerHTML = dot(FLEET_COLORS.decl, t.flLegDecl) + dot(FLEET_COLORS.ass, t.flLegAss) + dot(FLEET_COLORS.obs, t.flLegObs);
+    fleetCharts.forEach(c => c.destroy()); fleetCharts = [];
+    const tag = (c) => `<span class="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle" style="background:${c}"></span>`;
+    const pick = (v) => (v && typeof v === 'object') ? v[currentLang] : v;
+    const units = Object.entries(fleetData.units);
+    document.getElementById('fleetGrid').innerHTML = units.map(([u, d], i) => {
+        const ci = !d.cls ? 3 : d.cls.startsWith('H') ? 1 : d.cls.startsWith('F') ? 2 : 3, cs = CLASS_STYLE[ci];
+        const f = FLEET_FACTS[u] || {};
+        const facts = [pick(f.tech), pick(f.place), pick(f.year)].filter(Boolean).join(' · ') || '—';
+        const pmaxTxt = fmtN(d.p_max, d.p_max % 1 ? 1 : 0), pctBelow = d.run ? Math.round(100 * d.below / d.run) : 0;
+        return `<section class="fleet-card bg-slate-800/40 p-3 sm:p-4 rounded-xl border border-slate-700 flex flex-col" style="border-top:3px solid ${cs.hex}" data-i="${i}">
+            <button type="button" class="fleet-head w-full text-left flex items-start justify-between gap-2" aria-expanded="${isPhone() ? 'false' : 'true'}" onclick="toggleFleetCard(${i})">
+                <div class="min-w-0"><h3 class="text-base font-bold text-slate-100 leading-tight">${u}</h3><p class="text-xs text-slate-400 mt-0.5">${facts}</p>
+                    <p class="fleet-sum text-xs text-slate-300 mt-1">${fmtN(d.p_min)}–${pmaxTxt} MW${d.above ? ` · <span class="text-rose-300">▲ ${fmtN(d.above)} ${t.flH}</span>` : ''}</p></div>
+                <div class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style="background:${cs.hex}22;color:${cs.hex}">${d.cls ? d.cls.split(' (')[0] : '–'}</span>
+                    <svg class="fleet-chev w-4 h-4 text-slate-400 md:hidden transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
+            </button>
+            <div class="fleet-body flex flex-col gap-3 mt-3">
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div class="bg-slate-900/50 rounded-lg p-2"><div class="text-slate-400">${tag(FLEET_COLORS.decl)}${t.flMax}</div><div class="text-base font-bold" style="color:${FLEET_COLORS.declText}">${pmaxTxt} <span class="text-xs font-normal text-slate-400">MW</span></div></div>
+                    <div class="bg-slate-900/50 rounded-lg p-2"><div class="text-slate-400">${tag(FLEET_COLORS.ass)}${t.flMin}</div><div class="text-base font-bold" style="color:${FLEET_COLORS.assText}">${fmtN(d.p_min)} <span class="text-xs font-normal text-slate-400">MW</span></div></div>
+                    <div class="bg-slate-900/50 rounded-lg p-2"><div class="text-slate-400">${tag(FLEET_COLORS.ass)}${t.flEff}</div><div class="text-sm font-bold" style="color:${FLEET_COLORS.assText}">${fmtN(d.eff_min * 100, 1)} → ${fmtN(d.eff_max * 100, 1)} %</div>${d.cls_eff != null ? `<div class="text-[10px] text-slate-500">${t.flClass}: ${fmtN(d.cls_eff * 100, 1)} %</div>` : ''}</div>
+                    <div class="bg-slate-900/50 rounded-lg p-2"><div class="text-slate-400">${tag(FLEET_COLORS.ass)}${t.flCo2}</div><div class="text-sm font-bold" style="color:${FLEET_COLORS.assText}">${fmtN(d.co2_min, 3)} → ${fmtN(d.co2_max, 3)}</div><div class="text-[10px] text-slate-500">${t.flCo2Unit}</div></div>
+                </div>
+                <div><div class="text-[11px] text-slate-400 mb-1">${t.flHist}</div><div class="relative h-24"><canvas id="fleetCh${i}" role="img" aria-label="${t.flHist}: ${u}"></canvas></div></div>
+                <div class="text-xs text-slate-300 leading-relaxed">
+                    <div>${tag(FLEET_COLORS.obs)}${t.flMaxSeen}: <strong style="color:${FLEET_COLORS.obsText}">${fmtN(d.max)} MW</strong> (${fmtN(100 * d.max / d.p_max)} % ${t.flOfMax})</div>
+                    <div>${tag(FLEET_COLORS.obs)}<strong class="${d.above ? 'text-rose-300' : 'text-slate-200'}">${fmtN(d.above)}</strong> ${t.flAbove} · <strong class="text-slate-200">${pctBelow} %</strong> ${t.flBelow}</div>
+                    <div>${tag(FLEET_COLORS.obs)}<strong class="text-slate-200">${fmtN(d.starts)}</strong> ${t.flStarts} · <strong class="text-slate-200">${fmtN(d.run)}</strong> ${t.flRun}</div>
+                </div>
+            </div>
+        </section>`;
+    }).join('');
+    if (!isPhone()) units.forEach((_, i) => mkFleetChart(i));
+}
+// Χρώματα του tab: πράσινο = δηλωμένο, μωβ = υπόθεση, κίτρινο = παρατηρημένο (η τελεία δίπλα σε κάθε μέγεθος και το υπόμνημα)
+const FLEET_COLORS = { decl: '#34d399', declText: '#6ee7b7', ass: '#a78bfa', assText: '#c4b5fd', obs: '#fbbf24', obsText: '#fcd34d', below: '#fbbf24', between: '#60a5fa', above: '#fb7185' };
+function mkFleetChart(i) {
+    const d = Object.values(fleetData.units)[i], el = document.getElementById('fleetCh' + i);
+    if (!el || el.dataset.done) return;
+    el.dataset.done = '1';
+    const labels = d.hist.map((_, k) => Math.round(k * d.bw));
+    const cols = d.hist.map((_, k) => { const lo = k * d.bw, hi = (k + 1) * d.bw; return hi <= d.p_min ? FLEET_COLORS.below : lo >= d.p_max ? FLEET_COLORS.above : FLEET_COLORS.between; });
+    fleetCharts.push(new Chart(el, { type: 'bar',
+        data: { labels, datasets: [{ data: d.hist, backgroundColor: cols, borderWidth: 0, categoryPercentage: 1, barPercentage: 0.95 }] },
+        options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false }, tooltip: { enabled: false } },
+            scales: { x: { grid: { display: false }, ticks: { color: '#64748b', font: { size: 9 }, maxTicksLimit: 6, maxRotation: 0 } }, y: { display: false } } } }));
+}
+function toggleFleetCard(i) {
+    if (!isPhone()) return;
+    const card = document.querySelector(`.fleet-card[data-i="${i}"]`);
+    if (!card) return;
+    const open = !card.classList.contains('fleet-open');
+    card.classList.toggle('fleet-open', open);
+    card.querySelector('.fleet-head').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) mkFleetChart(i);
+}
+window.matchMedia('(max-width: 767px)').addEventListener('change', () => { if (currentTab === 'fleet' && fleetState === 'ready') updateFleetTab(); });
