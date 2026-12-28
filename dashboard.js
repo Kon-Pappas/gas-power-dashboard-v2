@@ -1494,7 +1494,7 @@ function scrollToTop() {
 function loadFleetData() {
     if (fleetState === 'loading' || fleetState === 'ready') return;
     fleetState = 'loading';
-    getJSON('data/fleet.json', { cache: 'no-cache' })
+    return getJSON('data/fleet.json', { cache: 'no-cache' })
         .then(j => { fleetData = (j && j.units) ? j : null; fleetState = fleetData ? 'ready' : 'error'; })
         .catch(e => { console.warn('fleet.json δεν φορτώθηκε:', e); fleetState = 'error'; })
         .then(() => updateFleetTab());

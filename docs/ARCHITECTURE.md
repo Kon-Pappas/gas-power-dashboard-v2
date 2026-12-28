@@ -78,7 +78,7 @@ cron-job.org, the list must be changed with it (D07, D58).
 | `data/months/YYYY-MM.json` | `save_db()` (only files whose content changed) | the last two months at start, others on demand |
 | `data/hourly/YYYY-MM.json` | `write_hourly_months()` | only when the hourly operation map is shown |
 | `data/review.json` | `write_review()` | at start |
-| `data/fleet.json` | `write_fleet()` (D62) | only when the *Fleet* tab is opened (about 4 KB; not part of the first download that `scripts/data_size.py` measures) |
+| `data/fleet.json` | `write_fleet()` (D62) | loaded at start-up, as step 7 of the loading screen (about 4 KB; not measured by `scripts/data_size.py`, which counts the months and the manifest) |
 | `data/meta.json` | `write_meta()`, only after the data were written | at start |
 | `data/scada_hourly.json` | `write_hourly_store()` | **never** (Python only: the working copy of the last 14 days of hourly SCADA) |
 
@@ -154,5 +154,5 @@ behind a button and costs nothing until opened).
 The page has six tabs: **Daily overview** (`overview`), **Daily efficiency** (`economics`), **Monthly analytics**
 (`ispScada`), **Generic constraints & surplus** (`surplus`), **Daily review** (`review`) and **Fleet** (`fleet`, D62).
 The first two and the review follow the day picker; the monthly ones follow the month picker; *Fleet* follows neither (the
-picker box is hidden) and loads `data/fleet.json` the first time it is opened. On phones (< 768 px) its cards are an
+picker box is hidden) and its file `data/fleet.json` is loaded during start-up (step 7 of the loading screen, so the tab opens at once; if the file fails, the tab tries again when it is opened). On phones (< 768 px) its cards are an
 accordion and a card's chart is drawn when the card is opened.

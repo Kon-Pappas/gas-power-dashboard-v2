@@ -771,9 +771,9 @@ function setLang(lang) {
     try { localStorage.setItem('kp_lang', lang); } catch (e) { /* ιδιωτική περιήγηση */ }
     const t = i18n[lang];
 
-    // Οθόνη φόρτωσης: τα βήματα 2…6 παίρνουν τα ονόματα των tabs, με τη σειρά τους
+    // Οθόνη φόρτωσης: τα βήματα 2…7 παίρνουν τα ονόματα των tabs, με τη σειρά τους
     const L = t.load;
-    const stepText = { 1: L.s1, 2: t.tabOverview, 3: t.tabEconomics, 4: t.tabIspScada, 5: t.tabSurplus, 6: t.tabReview };
+    const stepText = { 1: L.s1, 2: t.tabOverview, 3: t.tabEconomics, 4: t.tabIspScada, 5: t.tabSurplus, 6: t.tabReview, 7: t.tabFleet };
     const loadIds = { loadTitle: L.title, loadGroup1: L.g1, loadGroup2: L.g2, loadReady: L.ready };
     Object.entries(loadIds).forEach(([id, txt]) => { const el = document.getElementById(id); if (el) el.textContent = txt; });
     document.querySelectorAll('.load-row').forEach(r => { const lb = r.querySelector('[data-load-label]'); if (lb) lb.textContent = stepText[r.dataset.step] || ''; });
@@ -881,7 +881,7 @@ function loadDone(i) {
     b.style.width = '100%'; b.classList.remove('bg-acc-500'); b.classList.add('bg-emerald-500');
     r.querySelector('[data-load-ck]').classList.remove('opacity-0');
 }
-async function loadStep(i, work) {          // βήματα 2…6: δουλειά → γέμισμα → ✓
+async function loadStep(i, work) {          // βήματα 2…7: δουλειά → γέμισμα → ✓
     loadActivate(i);
     await pause(20);
     // Ένα tab που αποτυγχάνει να ζωγραφιστεί δεν κλειδώνει όλη τη σελίδα πίσω από την οθόνη φόρτωσης:
@@ -988,7 +988,7 @@ async function boot() {
         loadDone(1);
         await pause(LOAD_STEP);
 
-        // Βήματα 2…6: ένα ανά tab, με τη σειρά των tabs
+        // Βήματα 2…7: ένα ανά tab, με τη σειρά των tabs
         if (typeof applyDataColors === 'function') applyDataColors();
         initExtraSelectors();
         await ensureForSelection(false);      // K11 (D52): ΟΙ μήνες της προεπιλεγμένης ημέρας και του μήνα (συνήθως ήδη φορτωμένοι)
@@ -998,6 +998,7 @@ async function boot() {
         await loadStep(4, async () => { updateMonthlyTab(); });
         await loadStep(5, async () => { updateSurplusTab(); });
         await loadStep(6, async () => { updateReviewTab(); });
+        await loadStep(7, async () => { await loadFleetData(); });      // D62: το data/fleet.json (4 KB) φορτώνεται εδώ, ώστε το tab να ανοίγει αμέσως
         appReady = true;
 
         document.getElementById('mainSpinner').classList.add('hidden');
