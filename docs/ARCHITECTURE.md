@@ -127,8 +127,8 @@ constraint MWh of older days are kept as they were calculated (D30).
    lists names that are not matched). The page matches names in `getCanonicalUnitName()` (a different rule, written
    separately); a new unit must be known to both, and to `PLANT_SPECS`.
 4. **The constraint MWh look wrong:** run `python scripts/check_constraints.py` (exit 0 = equal for the last 14 days).
-5. **The efficiency or CO₂ of a unit looks odd:** check its entry in `PLANT_SPECS` (K39 lists units whose output
-   exceeds the assumed `p_max`), then backfill.
+5. **The efficiency or CO₂ of a unit looks odd:** check its entry in `PLANT_SPECS`; `p_max` follows the ENTSO-E declaration (D61; the table is in `docs/reference/`),
+   and some units run above it for some hours, which the model clamps (METHODS §3). A change of a value needs a backfill.
 6. **The page shows old numbers:** the page asks for the JSON files with `cache: 'no-cache'`; hard-reload once. If the
    data are really old, check the last commit in `data/` and the time of the last 07:06 run.
 7. **Size:** `python scripts/data_size.py`; the first load must stay below 100 KB gzip (now about 55 KB).

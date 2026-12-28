@@ -57,7 +57,9 @@ The figures are estimates built on open data, not official statistics.
 ## 3. The model for gas and CO₂ — `process_economics` (D31, D54)
 
 Gas consumption and CO₂ are **not measured**: they are modelled hour by hour from the SCADA output, for every unit,
-from assumed technical data in `PLANT_SPECS`.
+from assumed technical data in `PLANT_SPECS`. The `p_max` of every unit is the **installed capacity declared at ENTSO-E**
+(*Installed capacity per production unit*, Greece, 2026; checked 28 Dec 2026, D61; the table is kept in
+`docs/reference/entsoe_gr_gas_installed_capacity_2023_2026.csv`); the other constants are assumptions (D31).
 
 For a unit with the assumed `p_min`, `p_max` (MW), `eff_min`, `eff_max` (efficiency at those two loads) and `co2_min`,
 `co2_max` (t CO₂ per MWh at those loads), and an hour with output `p` MWh (hours with `p ≤ 0` are skipped):
@@ -78,8 +80,12 @@ MWh_th.
 Properties and limits:
 - Linear between two points. Real CCGT heat-rate curves are not linear and the real unit curves are not public.
 - An hour above `p_max` or below `p_min` gets the efficiency of the nearest end (it is clamped), but its MWh are
-  counted in full. K39 lists units whose output exceeds the assumed `p_max` (ΑΛΙΒΕΡΙ 5, ΘΗΣ ΗΡΩΝ, ΛΑΥΡΙΟ 4, and
-  ΑΛΟΥΜΙΝΙΟ for which `p_max` 334 is far above its typical ~138 MW).
+  counted in full. Some units do run above the declared `p_max` for some hours (1 Apr–22 Dec 2026: ΑΛΙΒΕΡΙ 5 589 hours,
+  maximum 430 MW against 417; ΘΗΣ ΗΡΩΝ 77 hours, 431 against 422; ΛΑΥΡΙΟ 4 18 hours, 552 against 536; fewer hours for
+  ΛΑΥΡΙΟ 5, ELPEDISON_THESS and ΜΕΓΑΛΟΠΟΛΗ 5). The model does not go beyond the declared value; replaying the model with the
+  observed maxima instead moves the gas of the fleet by +0.10 % and the daily efficiency of the fleet by at most
+  0.13 percentage points (K39, closed by D61). ΑΛΟΥΜΙΝΙΟ is a combined heat and power plant that runs close to its `p_min`
+  (median 132 MW); its declared `p_max` 334 is right and is hardly reached.
 - **How the constants were set (D31):** for the eight F-class units `eff_min = eff_max · (1 − 0.30 · (1 − p_min/p_max))`
   (the same part-load loss per unit of load as the H-class units) and `co2_min = co2_max · eff_max / eff_min`. The
   `p_min` of ELPEDISON_THISVI (160), ELPEDISON_THESS (170), ΘΗΣ ΗΡΩΝ (170) and ΜΕΓΑΛΟΠΟΛΗ 5 (170) were taken from where
@@ -125,7 +131,7 @@ next to the date and uses it for the "missing data" messages.
 - **Table:** per unit, the same four numbers; sorted by class, then output.
 - **Hourly operation map (D55):** one row per unit, one square per hour, from `data/hourly/`. Raw SCADA MW, not modelled.
   - *Shade* = the hour's MW as a share of the unit's `p_max` from `unit_specs` (capped at 100% for the shade; the printed
-    figure may exceed 100%, K39). The number inside the square = the hour's MWh (MW × 1 h).
+    figure may exceed 100% where a unit runs above its declared `p_max`, see §3). The number inside the square = the hour's MWh (MW × 1 h).
   - *On* = more than 1 MW. Hatched = on and below `p_min`. A *start* (left white edge) = on with the previous hour off;
     a *stop* (right white edge) = on with the next hour off. The first and last hour of the day have no start/stop,
     because the neighbouring day is not known there.

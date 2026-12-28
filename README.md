@@ -47,7 +47,7 @@ data/scada_hourly.json  hourly SCADA of the last 14 days, for update_data.py onl
 data/review.json  own derived figures for the daily review (gas-consumption decomposition, units out and returns, effect of the constraints); physical quantities only (written by update_data.py)
 data/meta.json        last and next update (written by update_data.py)
 scripts/              check_constraints.py (independent check of the constrained MWh of the last 14 days); data_size.py (size of the data as downloaded: raw, gzip, growth per day, days left to the 250 KB limit)
-docs/                 ARCHITECTURE.md, DATA_DICTIONARY.md, METHODS.md (reference), DECISIONS.md, KNOWN_ISSUES.md, ROADMAP.md
+docs/                 ARCHITECTURE.md, DATA_DICTIONARY.md, METHODS.md (reference), DECISIONS.md, KNOWN_ISSUES.md, ROADMAP.md; reference/ (ENTSO-E installed capacity per unit, the source of `p_max`)
 .github/workflows/    update.yml
 ```
 

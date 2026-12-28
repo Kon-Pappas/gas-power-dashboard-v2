@@ -39,7 +39,7 @@ The only file the page always loads first. Small (about 30 KB).
 | `day_status` | One row per day of `days`: `{Ημερομηνία, scada_complete, economics, state}`. `scada_complete` = the SCADA total (or the sum of the units) is above 0; `economics` = the day has economics rows with units; `state` = `pending_scada` (no SCADA yet), `no_economics` (SCADA but no economics rows) or `complete`. Calculated by `build_day_status()` on every run (D46) |
 | `thermal_efficiency` | The class table: 13 rows `{Κλάση, Μονάδα Φ.Α., Βαθμός Απόδοσης}`. `Κλάση` is `H-Class (Super-Efficient)`, `F-Class (Standard)` or `Older Generation & Peakers`; `Βαθμός Απόδοσης` is the assumed full-load efficiency (0.62, 0.58, …). It decides the class and the order of the units on the page. It is a static table with no source in the repository (K25) |
 | `hourly_months` | The months that have a file in `data/hourly/` (the page does not ask for a file that does not exist) |
-| `unit_specs` | `{unit: {p_min, p_max}}` in MW for the 13 units of `PLANT_SPECS`; the page needs them for the load percentages of the hourly map |
+| `unit_specs` | `{unit: {p_min, p_max}}` in MW for the 13 units of `PLANT_SPECS` (`p_max` = the ENTSO-E declared installed capacity, D61); the page needs them for the load percentages of the hourly map |
 
 ## 2. `data/months/YYYY-MM.json` (writer: `save_db()`)
 
