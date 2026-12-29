@@ -1519,7 +1519,8 @@ function updateFleetTab() {
     const pick = (v) => (v && typeof v === 'object') ? v[currentLang] : v;
     const units = Object.entries(fleetData.units);
     document.getElementById('fleetGrid').innerHTML = units.map(([u, d], i) => {
-        const ci = !d.cls ? 3 : d.cls.startsWith('H') ? 1 : d.cls.startsWith('F') ? 2 : 3, cs = CLASS_STYLE[ci];
+        const chp = !!(FLEET_FACTS[u] && FLEET_FACTS[u].chp);
+        const ci = !d.cls ? 3 : d.cls.startsWith('H') ? 1 : d.cls.startsWith('F') ? 2 : 3, cs = chp ? { hex: FLEET_COLORS.chp } : CLASS_STYLE[ci];
         const f = FLEET_FACTS[u] || {};
         const facts = [pick(f.tech), pick(f.place), pick(f.year)].filter(Boolean).join(' · ') || '—';
         const pmaxTxt = fmtN(d.p_max, d.p_max % 1 ? 1 : 0), pctBelow = d.run ? Math.round(100 * d.below / d.run) : 0;
@@ -1527,7 +1528,7 @@ function updateFleetTab() {
             <button type="button" class="fleet-head w-full text-left flex items-start justify-between gap-2" aria-expanded="${isPhone() ? 'false' : 'true'}" onclick="toggleFleetCard(${i})">
                 <div class="min-w-0"><h3 class="text-base font-bold text-slate-100 leading-tight">${u}</h3><p class="text-xs text-slate-400 mt-0.5">${facts}</p>
                     <p class="fleet-sum text-xs text-slate-300 mt-1">${fmtN(d.p_min)}–${pmaxTxt} MW${d.above ? ` · <span class="text-rose-300">▲ ${fmtN(d.above)} ${t.flH}</span>` : ''}</p></div>
-                <div class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style="background:${cs.hex}22;color:${cs.hex}">${d.cls ? d.cls.split(' (')[0] : '–'}</span>
+                <div class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style="background:${cs.hex}22;color:${cs.hex}">${chp ? t.flChp : d.cls ? d.cls.split(' (')[0] : '–'}</span>
                     <svg class="fleet-chev w-4 h-4 text-slate-400 md:hidden transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></div>
             </button>
             <div class="fleet-body flex flex-col gap-3 mt-3">
@@ -1539,9 +1540,12 @@ function updateFleetTab() {
                 </div>
                 <div><div class="text-[11px] text-slate-400 mb-1">${t.flHist}</div><div class="relative h-24"><canvas id="fleetCh${i}" role="img" aria-label="${t.flHist}: ${u}"></canvas></div></div>
                 <div class="text-xs text-slate-300 leading-relaxed">
+                    ${chp ? `<div>${tag(FLEET_COLORS.obs)}${t.flTypical}: <strong style="color:${FLEET_COLORS.obsText}">${fmtN(d.med)} MW</strong></div>`
+                          : d.smin != null ? `<div>${tag(FLEET_COLORS.obs)}${t.flSteady}: <strong style="color:${FLEET_COLORS.obsText}">${fmtN(d.smin)} MW</strong> <span class="text-slate-400">(${t.flVsMin} ${fmtN(d.p_min)})</span></div>` : ''}
                     <div>${tag(FLEET_COLORS.obs)}${t.flMaxSeen}: <strong style="color:${FLEET_COLORS.obsText}">${fmtN(d.max)} MW</strong> (${fmtN(100 * d.max / d.p_max)} % ${t.flOfMax})</div>
-                    <div>${tag(FLEET_COLORS.obs)}<strong class="${d.above ? 'text-rose-300' : 'text-slate-200'}">${fmtN(d.above)}</strong> ${t.flAbove} · <strong class="text-slate-200">${pctBelow} %</strong> ${t.flBelow}</div>
+                    <div>${tag(FLEET_COLORS.obs)}<strong class="${d.above ? 'text-rose-300' : 'text-slate-200'}">${fmtN(d.above)}</strong> ${t.flAbove}${chp ? '' : ` · <strong class="text-slate-200">${pctBelow} %</strong> ${t.flBelow}`}</div>
                     <div>${tag(FLEET_COLORS.obs)}<strong class="text-slate-200">${fmtN(d.starts)}</strong> ${t.flStarts} · <strong class="text-slate-200">${fmtN(d.run)}</strong> ${t.flRun}</div>
+                    ${chp ? `<p class="mt-2 text-[11px] leading-relaxed text-slate-400 border-t border-slate-700 pt-2">${t.flChpNote.replace('{med}', fmtN(d.med)).replace('{pmax}', fmtN(d.p_max))}</p>` : ''}
                 </div>
             </div>
         </section>`;
@@ -1549,7 +1553,7 @@ function updateFleetTab() {
     if (!isPhone()) units.forEach((_, i) => mkFleetChart(i));
 }
 // Χρώματα του tab: πράσινο = δηλωμένο, μωβ = υπόθεση, κίτρινο = παρατηρημένο (η τελεία δίπλα σε κάθε μέγεθος και το υπόμνημα)
-const FLEET_COLORS = { decl: '#34d399', declText: '#6ee7b7', ass: '#a78bfa', assText: '#c4b5fd', obs: '#fbbf24', obsText: '#fcd34d', below: '#fbbf24', between: '#60a5fa', above: '#fb7185' };
+const FLEET_COLORS = { decl: '#34d399', declText: '#6ee7b7', ass: '#a78bfa', assText: '#c4b5fd', obs: '#fbbf24', obsText: '#fcd34d', chp: '#f472b6', below: '#fbbf24', between: '#60a5fa', above: '#fb7185' };
 function mkFleetChart(i) {
     const d = Object.values(fleetData.units)[i], el = document.getElementById('fleetCh' + i);
     if (!el || el.dataset.done) return;

@@ -34,6 +34,8 @@ KEEP_HOURLY_DAYS = 14
 # D62: δικά μας παράγωγα για το tab «Στόλος» (ανά μονάδα: προδιαγραφές του μοντέλου και ό,τι δείχνει το ωριαίο SCADA απέναντί τους)· φορτώνεται μόνο όταν ανοίξει το tab
 FLEET_FILE = 'data/fleet.json'
 FLEET_BINS = 22               # ιστόγραμμα ισχύος: 22 κάδοι των 5 % του p_max (μέχρι το 110 % του p_max)
+FLEET_RAMP_H = 2              # D63: οι 2 πρώτες και οι 2 τελευταίες ώρες κάθε λειτουργίας (ανάβασμα, κατέβασμα) δεν μετράνε στο «σταθερό» φορτίο
+FLEET_MIN_STEADY = 200        # D63: κάτω από τόσες σταθερές ώρες δεν υπολογίζεται σταθερό ελάχιστο (η μονάδα δουλεύει πολύ λίγο)
 FLEET_ON_MW = 1               # «ενεργή» ώρα = πάνω από 1 MW (ίδιος ορισμός με τον ωριαίο χάρτη)
 ADMIE_API_URL = "https://www.admie.gr/getOperationMarketFile"
 TZ = pytz.timezone('Europe/Athens')
@@ -1131,11 +1133,14 @@ def build_fleet():
         run = above = below = starts = 0
         vmax = 0
         prev = 0
+        ser = []                            # D63: η σειρά των ωρών της μονάδας· το None σπάει τη σειρά όπου λείπει ημέρα
         for d in keys:
             arr = days[d].get("u", {}).get(u)
             if arr is None:
                 prev = 0                    # ημέρα χωρίς δεδομένα για τη μονάδα: η επόμενη ώρα εντός μετράει ως εκκίνηση
+                ser.append(None)
                 continue
+            ser.extend(arr)
             for v in arr:
                 if v > FLEET_ON_MW:
                     run += 1
@@ -1145,10 +1150,25 @@ def build_fleet():
                     if prev <= FLEET_ON_MW: starts += 1
                     hist[min(FLEET_BINS - 1, int(v // bw))] += 1
                 prev = v
+        # D63: «σταθερό» φορτίο = οι ώρες λειτουργίας χωρίς τις FLEET_RAMP_H πρώτες και τελευταίες κάθε διαδρομής· σταθερό ελάχιστο = 5ο εκατοστημόριο, μέσο = διάμεσος
+        steady, i, n = [], 0, len(ser)
+        while i < n:
+            if ser[i] is not None and ser[i] > FLEET_ON_MW:
+                j = i
+                while j + 1 < n and ser[j + 1] is not None and ser[j + 1] > FLEET_ON_MW: j += 1
+                if j - i + 1 > 2 * FLEET_RAMP_H:       # διαδρομή αρκετά μακριά ώστε να μείνουν ώρες μετά το ανάβασμα/κατέβασμα
+                    steady.extend(ser[i + FLEET_RAMP_H: j - FLEET_RAMP_H + 1])
+                i = j + 1
+            else:
+                i += 1
+        steady.sort()
+        smin = steady[int(0.05 * (len(steady) - 1))] if len(steady) >= FLEET_MIN_STEADY else None
+        med = steady[len(steady) // 2] if len(steady) >= FLEET_MIN_STEADY else None
         c = cls.get(u, (None, None))
         units[u] = {"p_min": p_min, "p_max": p_max, "eff_min": sp["eff_min"], "eff_max": sp["eff_max"],
                     "co2_min": sp["co2_min"], "co2_max": sp["co2_max"], "cls": c[0], "cls_eff": c[1],
-                    "run": run, "max": vmax, "above": above, "below": below, "starts": starts, "hist": hist, "bw": bw}
+                    "run": run, "max": vmax, "above": above, "below": below, "starts": starts, "hist": hist, "bw": bw,
+                    "steady": len(steady), "smin": smin, "med": med}
     return {"first_day": keys[0] if keys else None, "last_day": keys[-1] if keys else None, "days": len(keys), "units": units}
 
 def write_fleet():

@@ -167,8 +167,7 @@ meets them in an old file.
 
 Own derived figures for the *Fleet* tab: for each of the 13 units of `PLANT_SPECS`, the values of the model and what the
 hourly SCADA shows against them. Rebuilt in full on every run from `data/hourly/*.json` (all days, one pass) and
-`PLANT_SPECS`; written only if the content changed (compact JSON, about 4 KB). Loaded by the page when the tab is first
-opened. Nothing in it is downloaded from a source: if it is lost, the next run rebuilds it.
+`PLANT_SPECS`; written only if the content changed (compact JSON, about 4 KB). Loaded by the page during start-up (step 7 of the loading screen). Nothing in it is downloaded from a source: if it is lost, the next run rebuilds it.
 
 | Field | Meaning |
 |---|---|
@@ -188,6 +187,7 @@ Per unit:
 | `above`, `below` | running hours with more than `p_max`, and with less than `p_min` (the latter includes start-up and shut-down hours) |
 | `starts` | hours that are on after an hour that is off (the hour before the first hour of a day without data for the unit counts as off) |
 | `hist`, `bw` | running hours in 22 bins (`FLEET_BINS`) of width `bw` = `p_max × 1.1 / 22` MW (5 % of `p_max`), the last bin also taking anything above 110 % |
+| `steady`, `smin`, `med` | D63. `steady` = running hours without the first two and the last two of every run (`FLEET_RAMP_H`); `smin` = the 5th percentile of those hours and `med` = their median (MW). Both `null` under 200 steady hours (`FLEET_MIN_STEADY`). An estimate from the SCADA, not a declared value; nothing in the model uses them |
 
 ## Derived quantities used by the page (one per line)
 
@@ -195,5 +195,5 @@ Per unit:
 - **Generation in GWh** (monthly tab) = fleet MWh ÷ 1000.
 - **Month sums** (surplus tab) = sum over days that have SCADA of |`Total Daily Surplus`| and of the day's `daily_constrained_mwh`.
 - **Load % of an hour** (hourly map) = hourly MW ÷ `unit_specs[unit].p_max` × 100; below `p_min` the square is hatched.
-- **Fleet cards:** share of the maximum seen = `max` ÷ `p_max` × 100; share of running hours below the minimum = `below` ÷ `run` × 100 (rounded); the colour of a chart bar = below `p_min` (yellow), between the limits (blue), above `p_max` (red), by the bin's bounds.
+- **Fleet cards:** the lowest steady output is `smin` (the typical output of the co-generation unit is `med`); share of the maximum seen = `max` ÷ `p_max` × 100; share of running hours below the minimum = `below` ÷ `run` × 100 (rounded); the colour of a chart bar = below `p_min` (yellow), between the limits (blue), above `p_max` (red), by the bin's bounds.
 - **Class and order of a unit** = from `thermal_efficiency` (H-class 1, F-class 2, all others 3).

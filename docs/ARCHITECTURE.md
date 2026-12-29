@@ -26,7 +26,7 @@ cron-job.org ──(workflow_dispatch)──► GitHub Actions: update.yml ─�
   change against the base days and its efficiency against its median of the previous 30 days are taken from the day
   rows already loaded). The two numbers that need the whole method (the gas-consumption split and the constraint
   effect) come from `data/review.json`. In *Fleet* the page only formats `data/fleet.json` (the share of the maximum seen, the
-  share of running hours below the minimum).
+  share of running hours below the minimum; the lowest steady output `smin` and the typical output `med` are calculated by `write_fleet()`).
 - **Times:** days are Greek calendar days (`Europe/Athens`). Hours of the day are numbered 1…N by their end (hour 1 =
   00:00–01:00); N is 24, or 23 / 25 on the clock-change days. N comes from the calendar, never from the file.
 - **Only physical quantities** (MWh, MWh of thermal energy, tonnes of CO₂, MW). No price of any kind is read, stored

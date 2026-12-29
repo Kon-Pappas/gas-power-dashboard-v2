@@ -220,6 +220,27 @@ from the hourly SCADA of `data/hourly/`, the same data as the hourly operation m
   followed by an on hour. The period is every day in `data/hourly/` (from 1 Apr 2026); the note on the page says it.
 - **Chart:** the running hours by output, in bins of 5 % of the maximum load. Blue = between the two limits, yellow = below the
   minimum, red = above the maximum.
+- **Lowest steady output** (`smin`, D63): the 5th percentile of the *steady* running hours, i.e. the running hours without the
+  first two and the last two hours of every run (`FLEET_RAMP_H`: start-up and shut-down); a gap of one day without data
+  ends a run. Not calculated (`null`) under 200 steady hours (`FLEET_MIN_STEADY`: ΛΑΥΡΙΟ 5 has 103). It is **an estimate from
+  the SCADA, not a declared value**; it is shown beside `p_min` and changes nothing in the model. On 28 Dec 2026 (271
+  days): ΑΛΙΒΕΡΙ 5 109 MW against a model minimum of 200 (a sharp lower edge near 100 MW: 421 steady hours at 100–119 MW,
+  about 10 below 100 MW), ΚΟΜΟΤΗΝΗ 139 against 240, ΛΑΥΡΙΟ 4 112 against 150; ΘΗΣ ΗΡΩΝ (179 against 170) and ΜΕΓΑΛΟΠΟΛΗ 5
+  (176 against 170) agree with the model.
+  *Sensitivity (28 Dec 2026, not applied):* moving `p_min` of ΑΛΙΒΕΡΙ 5 to 105 MW changes the gas of the fleet by −0.16 % if the
+  efficiencies stay as they are and by +0.07 % if the efficiency line is extended to the lower load (the unit itself: −1.6 %
+  or +0.7 %); for four units (ΑΛΙΒΕΡΙ 5 105, ΚΟΜΟΤΗΝΗ 140, ΛΑΥΡΙΟ 4 112, ΑΛΟΥΜΙΝΙΟ 120) −0.40 % or +0.18 %, the daily
+  fleet efficiency by at most 0.6 percentage points. The sign depends on the assumption, not on the data. Decision: wait,
+  with K25, K29 and K30.
+- **Co-generation, ΑΛΟΥΜΙΝΙΟ** (D63): it makes steam for the neighbouring alumina refinery (Metlen: guaranteed net output 320 MW,
+  2+2+1, auxiliary dual-fuel boilers for the steam) and runs for that need. The SCADA shows only the injection into the
+  grid: 6,485 of 6,504 hours on, median 132 MW, 95 % of the hours between 118 and 135 MW, highest 246 MW (declared 334 MW).
+  So its 128 MW is the point where it works, not a technical minimum, and the part-load curve between 128 and 334 means
+  little. The card shows the *typical output* (median) in place of the lowest steady output and the share below the minimum
+  is not shown. Its gas and CO₂ are model figures for the injected electricity only (no steam, no power used inside the
+  plant; the real fuel is higher and cannot be measured here). It stays in the totals (5.3 % of the fleet MWh; without it the
+  efficiency of the fleet would be about 0.3 percentage points higher); the owner's decision of 26 Oct 2026 (D19) to leave it
+  out of the constraint view stays.
 - **Above the maximum, below the minimum:** as in section 3, the model clamps the output: the efficiency of the nearest end,
   the MWh in full. A red bar and the count "hours above the maximum" show where this happens.
 - **Class table value:** the class and efficiency of the hand-made class table (K25) are shown beside the model's efficiency
@@ -240,7 +261,7 @@ from the hourly SCADA of `data/hourly/`, the same data as the hourly operation m
 | ΛΑΥΡΙΟ 5 | CCGT · Attica · 2006 | GlobalData (2006), GEM (2006); Metlen sheet (378 MW single-shaft CCGT) |
 | ΜΕΓΑΛΟΠΟΛΗ 5 | CCGT · Arcadia · 2015 | GlobalData (2015), GEM (2015), energypress.eu (trial runs from April 2015) |
 | ΚΟΜΟΤΗΝΗ | CCGT · Rodopi · 2002 | GlobalData (September 2002), GEM (2002), worldpowerplants.com (2002) |
-| ΑΛΟΥΜΙΝΙΟ | CHP (co-generation) · Viotia · 2008 | GlobalData (May 2008), Metlen (operating since 2008), energia.gr (2013: completed in 2008) |
+| ΑΛΟΥΜΙΝΙΟ | CHP (co-generation) · Viotia · 2008 | GlobalData (May 2008), Metlen press release 29 Apr 2008 (the unit included in the system), energia.gr (completed in 2008); the Metlen project page lists "start 2005", which is the start of the project, not of operation |
 | ΛΑΥΡΙΟ 4 | CCGT · Attica · 1997–99, sources differ | GEM (1997), GlobalData (1999), Metlen (project start 1996; 550 MW, 3+3+1) |
 
 The capacities in these sources differ a little from ENTSO-E (for example Thisvi 420 against 410, Komotini 480–485 against
